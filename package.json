@@ -1,7 +1,7 @@
 {
   "name": "md-api-tester",
   "private": true,
-  "version": "0.4.2",
+  "version": "0.4.3",
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node workbench.mjs",

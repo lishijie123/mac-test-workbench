@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { parseMarkdown, parseSafeJson } from './parser.mjs';
 import { runCases, preflightSpecBatch } from './runner.mjs';
+import { parseDraftPlan, isDraftOnly } from './draft-plan.mjs';
 import { parseSpecBatch } from './spec-batch.mjs';
 import { projectStore, checkDestination, InputError, requireInput } from './project-config.mjs';
 import { prepareGuided, prepareScenarios, previewScenarios, runScenarios } from './scenario-server.mjs';
@@ -35,6 +36,47 @@ async function readInput(req) {
   return data;
 }
 
+// 离线草稿只接收文档。不读取项目、不生成执行签名、不向浏览器透传请求模板。
+function previewDraft(data) {
+  const {documents}=data;
+  requireInput(Object.keys(data).length===1 && Array.isArray(documents) &&
+    documents.length>0 && documents.length<=50,'仅接受 1 至 50 份 Markdown 文档。');
+  let bytes=0;
+  for (const doc of documents) {
+    requireInput(isObject(doc) && Object.keys(doc).length===2 && typeof doc.name==='string' &&
+      doc.name.trim() && doc.name.length<=255 && !/[\\/\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(doc.name) &&
+      !/^\.{1,2}$/.test(doc.name) && typeof doc.markdown==='string' && doc.markdown.trim(),
+      '仅接受文件名与 Markdown 正文，不能包含路径、空文档或额外指令。');
+    bytes+=Buffer.byteLength(doc.markdown);
+    requireInput(bytes<=MAX_DOC,'草稿文档合计不能超过 512 KiB。');
+  }
+  const {drafts,issues}=parseDraftPlan(documents);
+  // 只交付结构信息与来源行号。规则中只允许必填标记或文档明确的加密类型编号。
+  const fields=rows=>rows.map(({name,path,type,line,required,example,exampleLine,defaultCandidate,rules})=>({
+    name,path,type,line,required,example:example===true,exampleLine,
+    defaultCandidate:Number.isInteger(defaultCandidate) && defaultCandidate>=1 && defaultCandidate<=100 ? defaultCandidate : null,
+    rules:rules.filter(r=>r.kind==='required' && typeof r.value==='boolean' ||
+      r.kind==='fixed' && Number.isInteger(r.value) && r.value>=0 && r.value<=9)
+      .map(({kind,value,line})=>({kind,value,line}))
+  }));
+  return {format:'draft-plan',displayOnly:true,executable:false,cases:[],issues,
+    drafts:drafts.map(d=>({
+      id:d.id,displayOnly:true,executable:false,source:d.source,sourceIndex:d.sourceIndex,line:d.line,
+      name:d.name,method:d.method,path:d.path,login:d.login,riskCodes:d.riskCodes,risks:d.risks,missing:d.missing,
+      headers:fields(d.headers),query:fields(d.query),body:fields(d.body),inputs:fields(d.inputs),fields:fields(d.fields),
+      candidates:d.candidates.map(({id,name,kind,origin,section,path,line,reason})=>
+        ({id,name,kind,origin,section,path,line,reason}))
+    }))};
+}
+
+// 运行时依据原文重新识别，不依赖客户端传来的 displayOnly 或先前预览结果。
+function blockOfflineSpec(data) {
+  const docs=Object.hasOwn(data,'documents') ? data.documents : [{name:'document.md',markdown:data.markdown}];
+  let bytes=0;
+  return Array.isArray(docs) && docs.length<=50 && docs.every(d=>typeof d?.markdown==='string' &&
+    (bytes+=Buffer.byteLength(d.markdown))<=MAX_DOC) && isDraftOnly(docs);
+}
+
 function parseInput(data) {
   if (Object.hasOwn(data,'documents')) {
     const allowed = ['documents','batchOptions','authorized','projectId','baseUrl','readyOnly','variables','variablesJson','timeoutMs'];
@@ -42,10 +84,9 @@ function parseInput(data) {
     return parseSpecBatch(data.documents, data.batchOptions);
   }
   requireInput(!Object.hasOwn(data,'batchOptions') && !Object.hasOwn(data,'readyOnly'), '批量规格必须提交原始文件。');
-  if (Object.hasOwn(data,'projectId')) {
-    const allowed=['markdown','specOptions','selection','authorized','projectId','baseUrl','allowWrite','variables','variablesJson','timeoutMs'];
-    requireInput(Object.keys(data).every(k=>allowed.includes(k)), '项目运行不能携带额外配置。');
-  }
+  // 标准用例和单表也只能用原文；即使未指定项目，也不能夹带可执行模板或草稿。
+  const allowed=['markdown','specOptions','selection','authorized','projectId','baseUrl','allowWrite','variables','variablesJson','timeoutMs'];
+  requireInput(Object.keys(data).every(k=>allowed.includes(k)), '项目运行不能携带额外配置。');
   requireInput(typeof data.markdown === 'string' && data.markdown.trim(), '请先导入 Markdown。');
   requireInput(Buffer.byteLength(data.markdown) <= MAX_DOC, '单份文档不能超过 512 KB。');
   return parseMarkdown(data.markdown, data.specOptions);
@@ -188,7 +229,7 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
         catch (e) { if (!(e instanceof InputError)) throw e; config.projectError=e.message; }
         return json(200, config);
       }
-      if (req.method !== 'POST' || !['/api/parse','/api/run','/api/projects','/api/projects/delete','/api/scenarios/parse','/api/scenarios/run','/api/smart/parse','/api/smart/run','/api/guided/run'].includes(req.url)) return json(404, {error:'地址无效。'});
+      if (req.method !== 'POST' || !['/api/draft/parse','/api/parse','/api/run','/api/projects','/api/projects/delete','/api/scenarios/parse','/api/scenarios/run','/api/smart/parse','/api/smart/run','/api/guided/run'].includes(req.url)) return json(404, {error:'地址无效。'});
       if (req.headers.origin !== origin || req.headers['x-md-session'] !== secret ||
           req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return json(403, {error:'会话无效，请刷新页面。'});
       const data = await readInput(req);
@@ -199,6 +240,14 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
         if (active) return json(409,{error:'请先结束当前测试再管理项目。'});
         const projects=req.url==='/api/projects' ? store.add(data,origin,fixture.baseUrl) : store.remove(data);
         return json(200,{projects});
+      }
+      if (req.url==='/api/draft/parse') return json(200,previewDraft(data));
+      if (blockOfflineSpec(data)) {
+        const message='该规格仅支持离线草稿，不能执行。请回到向导查看待确认条件。';
+        requireInput(req.url.endsWith('/parse'),message);
+        return json(200,{format:'draft-only',displayOnly:true,executable:false,
+          cases:[],specs:[],scenarios:[],manual:[],notices:[],issues:[{source:'文档',line:1,message}],
+          smart:{mode:'unavailable',ready:false,reason:message}});
       }
       if (req.url==='/api/smart/parse') return json(200,previewSmart(data,secret));
       if (req.url==='/api/scenarios/parse') return json(200,previewScenarios(data,secret));

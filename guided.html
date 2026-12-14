@@ -178,7 +178,7 @@ dialog .check input{margin-top:4px}
 <main class="wrap">
 <nav class="nav row space" aria-label="工作流程">
 <div class="row tabs"><button id="planTab" data-do="plan">01　测试计划</button><button id="reportTab" data-do="report" disabled>02　测试报告</button></div>
-<span class="notice row tight"><svg width="15" height="16" viewBox="0 0 16 17" fill="none" stroke="#7362c4" stroke-width="1.5"><path d="M8 1 2 3v5c0 4 6 8 6 8s6-4 6-8V3Z"/><path d="m5 8 2 2 4-4"/></svg>本机解析文档 · 确认后才发送请求</span>
+<span class="notice row tight"><svg width="15" height="16" viewBox="0 0 16 17" fill="none" stroke="#7362c4" stroke-width="1.5"><path d="M8 1 2 3v5c0 4 6 8 6 8s6-4 6-8V3Z"/><path d="m5 8 2 2 4-4"/></svg><span id="localNotice">本机解析文档 · 确认后才发送请求</span></span>
 </nav>
 <input id="file" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden>
 <div id="error" role="alert" class="tip err" hidden></div>
@@ -197,7 +197,7 @@ dialog .check input{margin-top:4px}
 <button class="primary" data-do="states">导入内置示例　→</button>
 <button data-do="upload" id="upload">选择自己的 .md 文件</button>
 </div>
-<small>示例只请求本机练习服务。也可导入自己的 GET 接口说明。</small>
+<small>示例只请求本机练习服务。写操作和加密接口只生成离线计划。</small>
 </div>
 <svg class="art" viewBox="0 0 400 280" aria-hidden="true" fill="none">
 <defs><linearGradient id="fileBg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8a7afd"/><stop offset="1" stop-color="#4734c0"/></linearGradient><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.4" fill="#cecaef"/></pattern></defs>
@@ -302,7 +302,9 @@ function show(next='plan',top=true){
   $('planTab').toggleAttribute('aria-current',screen==='plan');
   $('reportTab').toggleAttribute('aria-current',screen==='report');
   $('reportTab').disabled=!work?.rounds.length;
-  $('view').innerHTML=!work?$('welcome').innerHTML:screen==='report'?report():plan();
+  $('localNotice').textContent=work?.drafts?'本机解析文档 · 仅生成计划，不发送请求':'本机解析文档 · 确认后才发送请求';
+  document.querySelectorAll('[data-do=advanced]').forEach(b=>b.hidden=!!work?.drafts);
+  $('view').innerHTML=!work?$('welcome').innerHTML:work.drafts?draftPlan():screen==='report'?report():plan();
   if(top)window.scrollTo(0,0);
   else if(old)$(old)?.focus({preventScroll:true});
 }
@@ -315,12 +317,22 @@ async function importDoc(file){
     if(file.size>524288)throw Error('请选择 512 KiB 以内的单份接口说明。');
     let markdown;
     try{markdown=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())}catch{throw Error('请将文档保存为 UTF-8 后再试。')}
-    if(/用例名称|操作步骤/.test(markdown)&&!/^\s*\|?\s*地址\s*\|/m.test(markdown))throw Error('未找到接口说明。功能测试步骤不需要修改；接口用例可打开高级测试。');
+    if(/用例名称|操作步骤/.test(markdown)&&!/^\s*\|?\s*(?:\*\*)?地址(?:\*\*)?\s*\|/m.test(markdown))throw Error('未找到接口说明。功能测试步骤不需要修改；接口用例可打开高级测试。');
     docs=[{name:file.name,markdown}];
   }
   const plan=await (await call(demo?'scenarios/parse':'smart/parse',{documents:docs})).json();
   if(version!==rev)return;
-  if(plan.issues.length||plan.specs.length!==1||!plan.planId)throw Error('请导入单份 GET 接口说明。多接口或标准用例请打开「高级测试」。'+(plan.issues[0]?.message||''));
+  const invalid=plan.issues.length||plan.specs.length!==1||!plan.planId;
+  if(!demo&&(invalid||plan.smart.mode==='unavailable')){
+    const draft=await (await call('draft/parse',{documents:docs})).json();
+    if(version!==rev)return;
+    if(draft.displayOnly===true&&draft.executable===false&&draft.drafts?.length){
+      work={drafts:draft.drafts,rounds:[]};
+      show();return;
+    }
+    if(plan.displayOnly)throw Error('此文档不能执行，未提取到清晰的接口结构。无需修改原文，请核对文档类型。');
+  }
+  if(invalid)throw Error('没有识别到单个接口。多接口或标准用例请打开「高级测试」。');
   if(demo&&sample().baseUrl!==config.demo)throw Error('本机练习服务地址不一致。');
   const actors=demo?sample().identities:[];
   work={documents:docs,plan,demo,project:demo?{baseUrl:config.demo,name:'本机练习服务',auth:sample().auth}:null,
@@ -330,6 +342,127 @@ async function importDoc(file){
   if(!demo&&config.projects.length===1&&(!needsActor()||config.projects[0].auth!=='none'))work.project=config.projects[0];
   show();
 }
+// 离线草稿只保留脱敏的结构信息，不持有原文、项目、身份、执行计划或报告。
+const sectionNames={headers:'请求头',query:'查询参数',body:'请求体',inputs:'位置待确认'};
+const typeNames={integer:'整数',number:'数字',object:'对象',array:'数组',string:'字符串',boolean:'布尔值'};
+function draftList(rows,n=3){
+  const list=items=>'<div class="fields">'+items.join('')+'</div>';
+  return list(rows.slice(0,n))+(rows.length>n?`<details><summary>查看其余 ${rows.length-n} 项</summary>${list(rows.slice(n))}</details>`:'');
+}
+function draftFields(groups,manual){
+  const rows=Object.entries(groups).flatMap(([section,fields])=>fields.map(f=>{
+    const notes=[];
+    if(section!=='fields')notes.push(sectionNames[section]);
+    notes.push(typeNames[f.type]||'类型待确认');
+    if(!f.path)notes.push('待定位');
+    else if(manual.has(f.line))notes.push('需核对');
+    for(const rule of f.rules){
+      const label=rule.kind==='required'?(rule.value?'必填':'可选'):rule.kind==='fixed'?'固定为 '+rule.value:'';
+      if(label)notes.push(label+(rule.line!==f.line?'（第 '+rule.line+' 行）':''));
+    }
+    return `<div class="field"><div><code>${esc(f.path||f.name)}</code>　<small>${esc(notes.join(' · '))}</small></div><small>第 ${esc(f.line)} 行</small></div>`;
+  }));
+  return rows.length?draftList(rows):'<p>未识别到字段，请与接口同事核对。</p>';
+}
+// 未定位的字段、示例和有歧义的行不计入建议数。身份与前次请求依赖是接口级条件。
+function draftChecks(d){
+  const manual=new Set(d.candidates.filter(c=>c.kind==='manual').map(c=>c.line));
+  const examples=new Set(d.candidates.filter(c=>c.kind==='example').map(c=>c.line));
+  const byLine=new Map([...d.headers,...d.query,...d.body,...d.inputs,...d.fields].map(f=>[f.line,f]));
+  const rows=[],types=[];
+  for(const c of d.candidates){
+    const f=byLine.get(c.line);
+    if(!['auth','dependency'].includes(c.kind)&&(!f||!c.path||manual.has(c.line)))continue;
+    const key=c.path;
+    let purpose,label='待核对';
+    switch(c.kind){
+      case 'auth':purpose=d.login?'对比登录和未登录时的返回，确认未登录如何处理':'核对是否无需登录即可访问';break;
+      case 'dependency':purpose='确认下一次请求需要沿用上一次返回的哪个值';break;
+      case 'default':purpose='省略 '+key+' 时，核对是否采用文档默认值 '+f.defaultCandidate;label='默认值建议';break;
+      case 'state':purpose=c.name+'：需先确认相应的测试条件';break;
+      case 'required':purpose=f.required?'检查是否提供必填字段 '+key:'核对省略可选字段 '+key+' 后的行为';label='文档明确';break;
+      case 'fixed':purpose='核对 '+c.name;label='文档明确';break;
+      case 'type':purpose='核对 '+key+' 的类型是否为'+typeNames[f.type];label='仅结构';break;
+      case 'exists':purpose='确认 '+key+' 是否必须出现';label='仅结构';break;
+      default:continue;
+    }
+    const bucket=c.origin==='structure'?types:rows;
+    bucket.push(`<div class="field" data-suggestion="${esc(c.kind)}"><div>${tag(label,'off')} ${esc(purpose)}</div><small>第 ${esc(c.line)} 行</small></div>`);
+  }
+  const count=rows.length+types.length;
+  const summary=(count?draftList([...rows,...types]):'')
+    +'<p>业务判断：尚未确认成功、失败标准。字段和类型不能证明业务成功。</p>'
+    +(examples.size?tip('第 '+[...examples].join('、')+' 行是示例，不作通过依据。'):'')
+    +(manual.size?tip('第 '+[...manual].sort((a,b)=>a-b).join('、')+' 行需核对说明、层级或示例，未自动匹配。','warn'):'');
+  return {manual,count,summary};
+}
+function draftCards(d,{count,manual,summary}){
+  const login=d.login===true?'需要登录':d.login===false?'无需登录':'登录要求待确认';
+  const groups=Object.fromEntries(Object.keys(sectionNames).map(k=>[k,d[k]]));
+  const card=(n,title,label,content)=>`<article class="case card" data-draft-card="${n}">
+    <div class="row tight"><span class="stateNumber">#0${n}</span><h3>${title}</h3>${tag(label,'off')}</div>${content}</article>`;
+  return card(1,'请求条件','第 '+d.line+' 行',`<p><code>${esc(d.method||'方法待确认')} ${esc(d.path||'路径待确认')}</code> · ${login}</p>`)
+    +card(2,'建议检查',count+' 项候选 · 未执行',summary)
+    +card(3,'请求字段','待核对',draftFields(groups,manual))
+    +card(4,'返回结构','仅结构',draftFields({fields:d.fields},manual));
+}
+// 复制内容来自固定问题，不插入文件名、原文、域名、路径、字段名或参数值。
+function draftHelp(){
+  const codes=new Set(work.drafts.flatMap(d=>d.riskCodes));
+  const why=[],ask=[];
+  if(codes.has('write')){
+    why.push('这是写操作，当前只生成计划，不会提交。');
+    ask.push('哪些虚构测试数据可以安全提交，测试后如何恢复？');
+  }
+  if(codes.has('encrypted')||codes.has('signature')){
+    const protocol=[codes.has('encrypted')?'加密':'',codes.has('signature')?'签名和验签':''].filter(Boolean).join('、');
+    why.push('需要先确认'+protocol+'规则，不能直接发送。');
+    ask.push('请提供脱敏的公共入参、'+protocol+'规范，以及一组虚构请求和返回示例。');
+  }else if(codes.has('common'))ask.push('请提供脱敏的公共入参规范。');
+  if(codes.has('cookie')){
+    why.push('文档提及 Cookie，未导入或使用示例凭据。');
+    ask.push('请说明测试身份的获取方式和适用范围，无需提供登录信息。');
+  }else if(codes.has('auth'))ask.push('请说明测试登录方式，以及未登录时应返回什么。');
+  if(codes.has('dependency')){
+    why.push('后续请求依赖前次返回的数据。');
+    ask.push('第一次和下一次请求分别要带哪些参数？前次结果怎样传给下一次？');
+  }
+  if(work.drafts.some(d=>d.inputs.length))ask.push('请说明参数放在哪里、哪些必填。');
+  if(codes.has('ambiguous'))ask.push('请确认不明确的字段类型、层级及示例格式。');
+  if(codes.has('path')||!why.length)ask.push('请确认请求方式、测试路径及参数类型。');
+  if(!why.length)why.push('请求条件还不明确，当前只生成计划。');
+  ask.push('成功、失败分别按哪些返回值判断？');
+  return {why:why.join(''),ask};
+}
+function draftPlan(){
+  const all=work.drafts,{why,ask}=draftHelp();
+  const plans=all.map(draftChecks);
+  const count=key=>all.reduce((n,d)=>n+d[key].length,0);
+  const requests=Object.keys(sectionNames).reduce((n,k)=>n+count(k),0);
+  return `<div id="draftPlan"><div class="title row space"><div>
+    <h1>已读懂 ${all.length} 个接口 · 暂不能执行</h1>
+    <p>识别到 ${requests} 个请求字段、${count('fields')} 个返回字段｜建议检查 ${plans.reduce((n,p)=>n+p.count,0)} 项｜已发送 0 次</p></div>
+    <button data-do="upload">更换文档</button></div>
+    <div class="grid stateGrid"><section class="stack" id="stateList">
+      ${all.map((d,i)=>(all.length>1?'<h2>接口 '+(i+1)+'</h2>':'')+draftCards(d,plans[i])).join('')}
+    </section><aside class="card stack stateSetup"><h2>还差什么</h2>${tip(why,'warn')}
+      ${ask.map(q=>'<p>'+esc(q)+'</p>').join('')}
+      <button class="primary" id="copyDraft" data-do="copyDraft">复制给接口同事</button>
+      <small id="copyStatus" role="status">只复制通用问题，不含文档内容，不会自动发送。</small>
+      <pre id="copyFallback" hidden></pre>
+    </aside></div></div>`;
+}
+async function copyDraft(){
+  const text=['请帮忙确认测试条件：',...draftHelp().ask,'仅需脱敏说明和虚构数据，请勿附上账号、密码、密钥或令牌。'].join('\n');
+  const status=$('copyStatus'),fallback=$('copyFallback');
+  try{
+    await navigator.clipboard.writeText(text);
+    status.textContent='已复制问题，请自行发给接口同事。';fallback.hidden=true;
+  }catch{
+    status.textContent='浏览器未允许复制，请手动复制下方问题。';fallback.textContent=text;fallback.hidden=false;
+  }
+}
+
 function titleOf(s){
   if(s.role==='anonymous')return '未登录';
   if(s.role==='success')return '登录成功';
@@ -670,13 +803,17 @@ document.addEventListener('click',e=>{
   const key=b.dataset.do;
   error();
   try{
+    if(work?.drafts&&!['home','plan','upload','copyDraft','help','close'].includes(key))return;
     switch(key){
+      case 'copyDraft':copyDraft();break;
       case 'home':clear();show();break;
       case 'advanced':location.assign('/advanced');break;
       case 'states':locked(()=>importDoc(null));break;
       case 'upload':$('file').click();break;
       case 'preview':panel('核对原文 · '+esc(source().name),'<pre class="source">'+source().markdown.split(/\r\n?|\n/).map((l,i)=>String(i+1).padStart(2,'0')+'  '+esc(l)).join('\n')+'</pre>');break;
-      case 'help':panel('第一次怎么用？','<h3>01　导入文档</h3><p>第一次可以选择内置示例，无需任何账号。自己的文档请用单个 GET 接口规格表。</p><h3>02　核对后发送</h3><p>看左侧检查点与来源，按右侧提示选择项目或确认条件。示例只连接本机服务。</p><h3>03　看报告</h3><p>有错误可单独复测。未验证不算通过；业务状态用测试前已知的数据准备。</p>');break;
+      case 'help':
+        if(work?.drafts){panel('离线测试计划','<p>这里展示的是从文档中识别的字段和规则。没有发出任何接口请求。你可以复制通用问题给接口同事，不必修改原文。</p>');break}
+        panel('第一次怎么用？','<h3>01　导入文档</h3><p>第一次可以选择内置示例，无需任何账号。自己的文档也可直接导入。写操作和加密接口只生成离线计划。</p><h3>02　核对后发送</h3><p>看左侧检查点与来源，按右侧提示选择项目或确认条件。示例只连接本机服务。</p><h3>03　看报告</h3><p>有错误可单独复测。未验证不算通过；业务状态用测试前已知的数据准备。</p>');break;
       case 'close':closePanel();break;
       case 'plan':case 'report':show(key);break;
       case 'use':selectProject(config.projects[Number(b.dataset.index)]);break;

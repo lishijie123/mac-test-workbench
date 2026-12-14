@@ -57,7 +57,7 @@ border-radius:10px;font-weight:600;text-decoration:none;margin-top:auto;padding:
 a:hover{background:#074942}a:focus-visible{outline:3px solid #275ea1;outline-offset:3px}
 strong{color:#ac352a}footer{color:#52647a;font-size:14px;border-top:1px solid #dce4e9;padding-top:16px}
 </style></head><body>
-<main><aside>本机自动化测试台　/　v0.2.2</aside>
+<main><aside>本机自动化测试台　/　v0.2.3</aside>
 <h1>这次要测什么？</h1>
 <p>选一个模块，导入 Markdown，预览后再运行。第一次用，可以先跑内置示例。</p>
 <section>

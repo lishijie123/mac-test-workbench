@@ -3,12 +3,14 @@ import { request as httpsRequest } from 'node:https';
 import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { parseSafeJson, UnsafeJson, safeNumber, numberError } from './parser.mjs';
+
 const MAX_CASES = 50, MAX_BYTES = 1024 * 1024;
 const forbidden = new Set(['__proto__', 'constructor', 'prototype']);
 const unsafeHeader = /^(?:host|connection|content-length|transfer-encoding|upgrade|te|trailer|proxy-.*|forwarded|x-forwarded-.*|x-http-method(?:-override)?|x-method-override|x-original-url|x-rewrite-url|expect|accept-encoding|keep-alive)$/i;
 const sensitive = /token|pass(?:word|wd|code)?|secret|authorization|cookie|credential|api[-_]?key|session|signature|private[-_]?key|access[-_]?key|密码|口令|密钥|令牌|验证码/i;
 const isObject = x => x !== null && typeof x === 'object' && !Array.isArray(x);
-const isScalar = x => typeof x === 'string' || typeof x === 'boolean' || Number.isFinite(x);
+const isScalar = x => typeof x === 'string' || typeof x === 'boolean' || safeNumber(x);
 const isVariable = k => /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(k) && !forbidden.has(k);
 const MASK = '••••';
 
@@ -76,8 +78,10 @@ function substitute(input, vars, mode = 'json', depth = 0) {
   if (Array.isArray(input)) return input.map(v => substitute(v, vars, mode, depth + 1));
   if (isObject(input)) return Object.fromEntries(Object.entries(input).map(([k, v]) => {
     requireSafe(!forbidden.has(k), '不支持此对象字段名。');
+    requireSafe(!/\{\{|\}\}/.test(k), 'JSON 对象键不支持变量模板，请使用固定字段名。');
     return [k, substitute(v, vars, mode, depth + 1)];
   }));
+  if (typeof input === 'number') requireSafe(safeNumber(input), numberError);
   requireSafe(input === null || isScalar(input), '请使用合法的 JSON 值。');
   return input;
 }
@@ -116,6 +120,7 @@ function prepare(item, origin, vars, allowWrite) {
   const rules = e.rules ?? [];
   requireSafe(Array.isArray(rules) && rules.length<=100,'字段检查格式错误。');
   const fieldRules = rules.map(rule => {
+    if (typeof rule?.value === 'number') requireSafe(safeNumber(rule.value), numberError);
     requireSafe(isObject(rule) && ['exists','type','equals'].includes(rule.kind) &&
       (rule.kind !== 'type' || ['boolean','string','number','object','array','integer'].includes(rule.type)) &&
       (rule.kind !== 'equals' || isScalar(rule.value)), '字段检查无效。');
@@ -156,7 +161,9 @@ async function send(plan, timeoutMs, signal) {
       if (bytes > MAX_BYTES) return { httpStatus: status, status: 'error', message: '响应超过 1 MiB，已停止读取。' };
       chunks.push(chunk);
     }
-    return { httpStatus: status, text: Buffer.concat(chunks).toString('utf8') };
+    const types = response.headersDistinct['content-type'];
+    const plain = types?.length === 1 && types[0].split(';', 1)[0].trim().toLowerCase() === 'text/plain';
+    return { httpStatus: status, plain, text: Buffer.concat(chunks).toString('utf8') };
   } catch (error) {
     if (abort.aborted) throw abort.reason;
     throw error;
@@ -185,7 +192,16 @@ function evaluate(plan, response, vars) {
   if (response.status) return response;
   const { text, httpStatus } = response;
   let data;
-  try { data = JSON.parse(text); } catch { /* text or empty response */ }
+  const checks = [{ label: 'HTTP 状态码', passed: httpStatus === plan.status, expected: plan.status, actual: httpStatus }];
+  // 仅明确标记为纯文本、且没有 JSON 断言或提取时，原文无需按 JSON 数字解读。
+  const textOnly = response.plain && !plan.assertions.length && !plan.fieldRules.length && !plan.extract.length;
+  try { if (!textOnly) data = parseSafeJson(text); } catch (err) {
+    // 非 JSON 文本仍可做文本检查；歧义 JSON 不参与断言或变量提取。
+    if (err instanceof UnsafeJson) {
+      checks.push({label:'响应 JSON 有效性', passed:false});
+      return {httpStatus, checks, status:'failed', message:'响应校验失败：' + err.message};
+    }
+  }
   const pending = plan.extract.map(([name, fields]) => [name, readField(data, fields)]);
   const redact = redactor([...vars.values(), ...pending.map(([, value]) => value)]);
   const show = (value, depth = 0) => {
@@ -199,7 +215,6 @@ function evaluate(plan, response, vars) {
       redact(k.slice(0, 64)), sensitive.test(k) ? MASK : show(value[k], depth + 1)
     ]));
   };
-  const checks = [{ label: 'HTTP 状态码', passed: httpStatus === plan.status, expected: plan.status, actual: httpStatus }];
   for (const [key, fields, expected] of plan.assertions) {
     const actual = readField(data, fields);
     const masked = sensitive.test(key);
@@ -229,7 +244,7 @@ function evaluate(plan, response, vars) {
   }
   const failures = checks.filter(c => !c.passed);
   if (!failures.length) for (const [name, value] of pending) vars.set(name, value);
-  const responsePreview = data === undefined ? (text ? '非 JSON 响应，正文已隐藏。' : '空响应') : JSON.stringify(show(data), null, 2);
+  const responsePreview = data === undefined ? (text ? '正文已隐藏。' : '空响应') : JSON.stringify(show(data), null, 2);
   return {
     httpStatus, checks, status: failures.length ? 'failed' : 'passed',
     message: failures.length ? failures.map(c => c.label).join('、') + ' 未通过' : '全部检查通过',
@@ -274,6 +289,7 @@ export async function runCases({ cases, baseUrl, variables = {}, allowWrite = fa
     requireSafe(Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 30000, '超时时间应为 1 到 30000 毫秒。');
     requireSafe(isObject(variables) && Object.keys(variables).length <= 100, '请提供不超过 100 项的变量对象。');
     for (const [key, value] of Object.entries(variables)) {
+      if (typeof value === 'number') requireSafe(safeNumber(value), '运行变量：' + numberError);
       requireSafe(isVariable(key) && isScalar(value) && String(value).length <= 8192, '存在无效的变量名或变量值。');
       if (value !== '') vars.set(key, value);
     }

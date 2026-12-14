@@ -153,3 +153,84 @@ test('纯只读批次和未授权写入保留逐项结果，不受写入预检�
   const denied = await run([get('/health'),login,profile],{allowWrite:false,variables:{pwd:'demo'}});
   assert.deepEqual(denied.results.map(r=>r.status),['passed','blocked','blocked']);
 });
+
+test('执行器直接调用：不安全变量、断言、嵌套请求体或模板键均在写入前整批拒绝', async () => {
+  const unsafe = Number.MAX_SAFE_INTEGER + 1;
+  const write = get('/write', {method:'POST'});
+  for (const [item,variables] of [
+    [get('/a?q={{id}}'), {id:unsafe}],
+    [get('/a',{expect:{status:200,json:{id:unsafe}}})],
+    [get('/a',{expect:{status:200,rules:[{path:'id',kind:'equals',value:unsafe}]}})],
+    [{...write,body:[{id:-unsafe}]}],
+    [{...write,body:{data:{'{{bound}}':true}}},{bound:'fixed'}]
+  ]) {
+    const {results}=await run([get('/health'),write,item],{variables,allowWrite:true});
+    assert.ok(results.every(r=>r.status==='blocked' && !r.httpStatus && /安全范围|变量模板/.test(r.message)));
+  }
+});
+
+test('响应 JSON 重复字段或超界整数：明确失败，不可复用旧值或执行依赖的 POST；字符串 ID 保真', async t => {
+  const seen=[];
+  let response;
+  const server=createServer(async (req,res)=>{
+    let body='';
+    for await (const chunk of req) body+=chunk;
+    seen.push([req.method,req.url,body]);
+    res.end(req.method==='GET'?response:'{"ok":true}');
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const baseUrl='http://127.0.0.1:'+server.address().port;
+  const cases=[
+    get('/id',{expect:{status:200,json:{ok:true}},extract:{id:'data.id'}}),
+    get('/data/{{id}}',{method:'POST',body:{id:'{{id}}'}})
+  ];
+  for(const raw of [
+    '{"ok":true,"data":{"id":9007199254740993}}',
+    '{"ok":false,"ok":true,"data":{"id":"value"}}',
+    '{"ok":true,"data":{"id":"value","\\u0069d":"other"}}',
+    '{"ok":true,"data":{"id":"value","items":[{"n":1e500}]}}'
+  ]) {
+    response=raw;
+    const {results}=await run(cases,{allowWrite:true,baseUrl,variables:{id:'old'}});
+    assert.deepEqual(results.map(r=>r.status),['failed','blocked']);
+    assert.match(results[0].message,/重复字段|安全范围/);
+    assert.equal(results[0].httpStatus,200);
+    assert.doesNotMatch(JSON.stringify(results),/900719925|other|value/);
+    assert.match(results[1].message,/缺少变量/);
+    assert.deepEqual(seen.splice(0),[['GET','/id','']]);
+  }
+  response='{"ok":true,"data":{"id":"9007199254740993"}}';
+  const control=await run(cases,{allowWrite:true,baseUrl});
+  assert.equal(control.summary.passed,2);
+  assert.deepEqual(seen,[['GET','/id',''],['POST','/data/9007199254740993','{"id":"9007199254740993"}']]);
+});
+
+test('仅明确 text/plain 且未使用 JSON 时按原文检查长数字，JSON 和不明类型仍拒绝歧义值', async t => {
+  const long='18446744073709551615';
+  const server=createServer((req,res)=>{
+    if (req.url==='/json') res.setHeader('Content-Type','application/json');
+    else if (req.url==='/mixed') res.setHeader('Content-Type',['text/plain','application/json']);
+    else if (req.url!=='/unknown') res.setHeader('Content-Type','text/plain;charset=utf-8');
+    res.end(req.url==='/fields'?'{"ok":true,"id":'+long+'}':long);
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const baseUrl='http://127.0.0.1:'+server.address().port;
+  const expect={status:200,contains:long};
+  const {results}=await run([
+    get('/text',{expect}),get('/text',{expect:{status:200,contains:long+'0'}}),
+    get('/json',{expect}),get('/unknown',{expect}),get('/mixed',{expect}),
+    get('/fields',{expect:{...expect,json:{ok:true}}}),
+    get('/fields',{expect:{...expect,rules:[{path:'ok',kind:'exists'}]}}),
+    get('/fields',{expect,extract:{id:'id'}})
+  ],{baseUrl});
+  assert.deepEqual(results.slice(0,2).map(r=>r.status),['passed','failed']);
+  assert.deepEqual(results[0].checks.map(c=>c.passed),[true,true]);
+  assert.deepEqual(results[1].checks.map(c=>c.passed),[true,false]);
+  for (const r of results.slice(2)) {
+    assert.equal(r.status,'failed');
+    assert.match(r.message,/安全范围/);
+  }
+  assert.ok(!JSON.stringify(results).includes(long));
+});

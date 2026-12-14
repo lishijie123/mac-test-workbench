@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { createServer } from 'node:http';
 import { readFile, mkdtemp, rm, symlink, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -187,4 +188,53 @@ test('真实 Chromium：本机演示填写与断言，成功和失败分别截�
     assert.equal(video.readUInt32BE(0), 0x1a45dfa3);
     assert.ok(video.length > 256);
   }
+});
+
+test('真实 Chromium：按主文档判定点击导航，忽略普通资源、XHR 和子框架 HTTP 错误', async t => {
+  const artifactDir = await temporary(t);
+  const requests = [];
+  const site = createServer((req, res) => {
+    requests.push(req.method + ' ' + req.url);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    if (req.url === '/') return res.end(
+      '<form action="/done" method="POST"><button>Save</button><button formaction="/ok">Add</button></form>' +
+      '<a href="/missing">Missing</a><a href="/redirect">Redirect</a>');
+    if (req.url === '/done') return res.writeHead(500).end('Save error');
+    if (req.url === '/redirect') return res.writeHead(302, { Location: '/unreachable' }).end();
+    if (req.url === '/ok') return res.writeHead(201).end(
+      '<img src="/image"><iframe src="/frame"></iframe><output></output>' +
+      '<script>window.onload = () => { const xhr = new XMLHttpRequest(); xhr.open("GET", "/xhr");' +
+      'xhr.onload = () => document.querySelector("output").textContent = "Ready"; xhr.send(); };</script>');
+    res.writeHead(404).end('Missing');
+  });
+  await new Promise((resolve, reject) => { site.once('error', reject); site.listen(0, '127.0.0.1', resolve); });
+  t.after(() => new Promise(resolve => { site.close(resolve); site.closeAllConnections(); }));
+  const plan = parseWebMarkdown([
+    '## 保存\n1. 打开 /\n2. 点击 role:button:Save\n3. 断言网址 /done',
+    '## 直接打开\n1. 打开 /done\n2. 断言网址 /done',
+    '## 链接\n1. 打开 /\n2. 点击 role:link:Missing\n3. 断言可见 text:Missing',
+    '## 成功\n1. 打开 /\n2. 点击 role:button:Add\n3. 断言可见 text:Ready',
+    '## 重定向\n1. 打开 /\n2. 点击 role:link:Redirect\n3. 断言网址 /unreachable',
+    '## 超时\n1. 打开 /\n2. 断言可见 text:Never'
+  ].join('\n'));
+  assert.deepEqual(plan.issues, []);
+  const result = await runWebCases({ baseUrl: 'http://127.0.0.1:' + site.address().port, cases: plan.cases,
+    timeoutMs: 1500, allowAction: true, captureEvidence: true, artifactDir });
+  if (result.results[0].status === 'blocked' && result.results[0].message.includes('install:browser'))
+    return t.skip(result.results[0].message);
+  const [post, direct, link, ok, redirect, timeout] = result.results;
+  assert.deepEqual(result.results.map(r => r.status), ['failed','failed','failed','passed','blocked','failed']);
+  for (const row of [post, direct, link]) {
+    assert.match(row.message, row === link ? /HTTP 404/ : /HTTP 500/);
+    assert.equal(row.checks.at(-1).passed, false);
+    const png = await readFile(join(artifactDir, row.artifacts.screenshot));
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  }
+  assert.equal(ok.checks.length, 3);
+  assert.match(redirect.message, /重定向/);
+  assert.equal(redirect.artifacts, undefined);
+  assert.match(timeout.message, /超时/);
+  assert.equal(requests.filter(x => x === 'POST /done').length, 1);
+  assert.ok(!requests.includes('GET /unreachable'));
+  for (const path of ['/xhr','/frame','/image']) assert.ok(requests.includes('GET ' + path));
 });

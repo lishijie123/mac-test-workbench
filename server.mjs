@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { parseMarkdown } from './parser.mjs';
+import { parseMarkdown, parseSafeJson } from './parser.mjs';
 import { runCases } from './runner.mjs';
 import { startFixture } from './fixture.mjs';
 
@@ -29,7 +29,8 @@ async function readInput(req) {
     chunks.push(chunk);
   }
   let data;
-  try { data = JSON.parse(Buffer.concat(chunks).toString()); } catch { throw new InputError('请提交有效的 JSON。'); }
+  try { data = parseSafeJson(Buffer.concat(chunks).toString()); }
+  catch (err) { throw new InputError('请求参数：' + err.message); }
   requireInput(isObject(data) && typeof data.markdown === 'string' && data.markdown.trim(), '请先导入 Markdown。');
   requireInput(Buffer.byteLength(data.markdown) <= MAX_DOC, '单份文档不能超过 512 KB。');
   return data;
@@ -48,7 +49,8 @@ export function renderEvidence(result, number, completedAt, demo = false) {
   const checks = result.checks ?? [];
   const shown = checks.map((c,i) => ({c, n:i+1})).sort((a,b) => Number(a.c.passed)-Number(b.c.passed)).slice(0,12);
   const statusOnly = result.assertionScope === 'http-status-only';
-  const height = 484 + 56 * Math.max(shown.length,1) + (statusOnly ? 36 : 0);
+  const scope = result.fieldSummary;
+  const height = 484 + 56 * Math.max(shown.length,1) + (scope ? 72 : statusOnly ? 36 : 0);
   const timestamp = new Date(completedAt).toISOString().replace('T',' ').replace('Z',' UTC');
   const ink = '#17243b', muted = '#596b7c';
   const text = (x,y,label,size=24,color=ink,weight=400) =>
@@ -73,13 +75,22 @@ export function renderEvidence(result, number, completedAt, demo = false) {
   shown.forEach(({c,n},i) => {
     const y=431 + 56*i;
     const kind = c.label==='HTTP 状态码' ? 'HTTP 状态码     预期 '+http(c.expected)+'，实际 '+http(c.actual)
+      : c.label==='响应 JSON 有效性' ? '响应 JSON 有效性'
       : c.label?.startsWith('JSON · ') ? 'JSON 字段匹配'
       : c.label?.startsWith('提取变量 · ') ? '提取变量'
       : c.label==='包含指定文本' ? '文本包含' : '断言';
     card.push(text(68,y,'#'+integer(n),24,muted),text(189,y,kind),
               text(889,y,c.passed?'通过':'失败',25,c.passed?'#006c57':'#b02b28',600));
   });
-  if (statusOnly) card.push(text(68,height-97,'校验范围：仅 HTTP 状态码，不代表业务结果通过。',21,muted));
+  if (scope) {
+    const {documented, selected, executed, equality} = scope;
+    const structure = Number.isSafeInteger(selected) && Number.isSafeInteger(equality) ? selected-equality : NaN;
+    card.push(text(68,height-133,'文档字段 '+integer(documented)+' 项 · 已选 '+integer(selected)+
+      ' 项（存在或类型 '+integer(structure)+'，值匹配 '+integer(equality)+'） · 已执行 '+integer(executed)+' 项',21,muted));
+    const note = !executed ? '字段检查未执行，业务值未验证。'
+      : !equality ? '仅检查字段存在或类型，未验证业务值。' : '仅报告已执行的检查，不代表所有业务条件均已验证。';
+    card.push(text(68,height-97,note,21,muted));
+  } else if (statusOnly) card.push(text(68,height-97,'校验范围：仅 HTTP 状态码，不代表业务结果通过。',21,muted));
   card.push(text(68,height-61,'由本次接口测试结果生成，非界面截图或录屏。未收到 HTTP 状态码时显示「—」。',21,muted),'</g></svg>');
   return card.join('\n');
 }
@@ -124,7 +135,17 @@ export async function startServer({ port = 4321, targets = [] } = {}) {
       requireInput(plan.cases.length <= MAX_CASES, '一次至多 50 条用例，请拆分文档。');
       if (req.url === '/api/parse') return json(200, plan);
       requireInput(data.authorized === true, '请先确认测试授权。');
-      requireInput(!plan.issues.length, "请先修正文档中的问题。");
+      if (plan.issues.length) {
+        const {line, message} = plan.issues[0];
+        throw new InputError('文档第 ' + line + ' 行：' + message);
+      }
+      // 界面直传变量原文，避免浏览器先行解析时吞掉重复键；兼容旧版对象格式。
+      if (Object.hasOwn(data, 'variablesJson')) {
+        requireInput(!Object.hasOwn(data, 'variables'), '不能同时提供 variables 和 variablesJson。');
+        requireInput(typeof data.variablesJson === 'string', '运行变量必须为 JSON 文本。');
+        try { data.variables = parseSafeJson(data.variablesJson.trim() || '{}'); }
+        catch (err) { throw new InputError('运行变量：' + err.message); }
+      }
       const {baseUrl, selection, variables = {}, allowWrite = false, timeoutMs = 5000} = data;
       requireInput([fixture.baseUrl, ...allowed].includes(baseUrl), '目标不在启动时指定的测试环境中。');
       requireInput(Array.isArray(selection) && selection.length > 0 && selection.length <= MAX_CASES &&

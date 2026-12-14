@@ -55,7 +55,7 @@ article:last-child{padding-bottom:0}ol{margin:7px 0 0;padding-left:26px;color:va
 <label><input type="checkbox" id="capture">保存每条用例结束时的页面截图</label>
 <label><input type="checkbox" id="video" disabled>同时录制浏览器页面视频</label>
 </div>
-<p class="warn">只用测试账号。截图和录屏可能包含页面上的敏感信息。请在下次运行或关闭服务前下载。</p>
+<p class="warn">只用测试账号。截图和录屏可能包含页面上的敏感信息。请在编辑文档、更改配置、重新解析或下次运行前下载。</p>
 <div class="row"><button id="run" class="primary" disabled>开始测试</button></div>
 <p class="muted" id="why" aria-live="polite">先导入 Markdown 用例。</p>
 </fieldset>
@@ -89,8 +89,15 @@ function reset(){
   for(const id of ['authorized','action','capture','video']) $(id).checked=false;
   update();
 }
+function clearReport(){
+  $('results').replaceChildren();
+  $('progress').hidden=true;$('progress').value=0;
+  $('stage').textContent='当前用例和配置尚未运行。';
+  notify('');
+}
+function settingsChanged(){clearReport();reset()}
 function invalidate(){
-  revision++; plan=undefined; $('preview').replaceChildren(); $('message').className='muted';
+  clearReport();revision++; plan=undefined; $('preview').replaceChildren(); $('message').className='muted';
   $('message').textContent='内容已变更，请重新解析。'; reset();
 }
 function notify(message){
@@ -110,7 +117,7 @@ function preview(){
   plan.cases.forEach((c,i)=>{
     const card=make('article',''),label=make('label',''),check=make('input','');
     check.type='checkbox';check.value=i;check.checked=true;
-    check.onchange=reset;label.append(check,make('strong',c.name));
+    check.onchange=settingsChanged;label.append(check,make('strong',c.name));
     const list=make('ol','');
     for(const s of c.steps){
       const locator=s.locator;
@@ -130,9 +137,10 @@ async function parse(){
   } catch(e){if(revision===at){$('message').textContent=e.message;$('message').className='bad';}}
 }
 $('md').oninput=invalidate;
+function canReplace(){return !$('md').value.trim() || confirm('将替换当前编辑区内容，继续吗？')}
 $('pick').onclick=()=>$('file').click();
 $('file').onchange=async()=>{
-  const f=$('file').files[0];$('file').value='';if(!f)return;
+  const f=$('file').files[0];$('file').value='';if(!f || !canReplace())return;
   invalidate();const at=revision;
   try{
     if (f.size>512*1024) throw new Error('文件大于 512 KB，请先拆分。');
@@ -140,11 +148,11 @@ $('file').onchange=async()=>{
     $('md').value=text; $('variables').value='';await parse();
   }catch(e){if(at===revision){$('message').textContent=e.message;$('message').className='bad';}}
 };
-$('sample').onclick=()=>{ $('target').value=config.demo;$('variables').value='';$('md').value=config.sample;parse(); };
+$('sample').onclick=()=>{if(!canReplace())return; $('target').value=config.demo;$('variables').value='';$('md').value=config.sample;parse(); };
 $('parse').onclick=parse;
-$('target').onchange=()=>{$('variables').value='';reset();};
-$('variables').oninput=reset;
-$('options').onchange=update;
+$('target').onchange=()=>{$('variables').value='';settingsChanged();};
+$('variables').oninput=settingsChanged;
+$('options').onchange=()=>{clearReport();update()};
 $('stop').onclick=()=>{controller?.abort();$('stop').disabled=true;};
 function showResult(result,i){
   const card=make('article',''),row=make('div','','row'),status=result.status;
@@ -166,9 +174,10 @@ function showResult(result,i){
       btn.disabled=true;
       try{
         const blob=await(await api('download',{id})).blob();
+        if(!btn.isConnected)return;
         const href=URL.createObjectURL(blob),a=make('a',''); a.href=href;a.download='web-'+(i+1)+(photo?'.png':'.webm');document.body.append(a);a.click();a.remove();
         setTimeout(()=>URL.revokeObjectURL(href),60000);
-      }catch(e){notify(e.message);}finally{btn.disabled=false;}
+      }catch(e){if(btn.isConnected)notify(e.message);}finally{btn.disabled=false;}
     };
     links.append(btn);
   }
@@ -176,18 +185,16 @@ function showResult(result,i){
 }
 $('run').onclick=async()=>{
   if(controller||$('run').disabled)return;
-  let variables;
-  try{variables=JSON.parse($('variables').value.trim()||'{}');}
-  catch{$('why').textContent='变量 JSON 格式不正确。';return;}
+  clearReport();
+  const variablesJson=$('variables').value||'{}';
   const selection=selected(),baseUrl=$('target').value,captureEvidence=$('capture').checked,recordVideo=$('video').checked;
-  const payload={markdown:$('md').value,selection,baseUrl,variables,captureEvidence,recordVideo,authorized:$('authorized').checked,allowAction:$('action').checked};
+  const payload={markdown:$('md').value,selection,baseUrl,variablesJson,captureEvidence,recordVideo,authorized:$('authorized').checked,allowAction:$('action').checked};
   controller=new AbortController();const signal=controller.signal;
   $('settings').disabled=$('source').disabled=true;
   $('stop').hidden=$('stop').disabled=false;
   $('progress').hidden=false;$('progress').max=selection.length;$('progress').value=0;
   const environment=(baseUrl===config.demo?'本机示例':'指定环境')+' · '+baseUrl;
-  $('stage').textContent=environment+' · 正在启动浏览器…';notify('');
-  $('results').replaceChildren();
+  $('stage').textContent=environment+' · 正在启动浏览器…';
   reset();
   const started=Date.now();
   const tick=()=>{ $('why').textContent='正在运行 · 已处理 '+$('progress').value+'/'+selection.length+' 条 · 已用 '+Math.floor((Date.now()-started)/1000)+' 秒'; };

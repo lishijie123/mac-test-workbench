@@ -170,7 +170,7 @@ async function intercept(context, page, { origin, allowAction, timeoutMs }, bloc
 async function execute(browser, steps, opts) {
   const { origin, timeoutMs, signal, dir, recordVideo } = opts;
   const checks = [], artifacts = {};
-  let context, page, temp, video, reason, ioError = false, evidenceError = false;
+  let context, page, temp, video, reason, documentFailure, ioError = false, evidenceError = false;
   let status = 'passed', message = '所有步骤均通过。';
   const stop = () => { void context?.close().catch(() => {}); };
   const block = msg => { reason ||= msg; };
@@ -178,6 +178,7 @@ async function execute(browser, steps, opts) {
     checkAbort(signal);
     guard(!reason, reason);
     if (ioError) throw new Error();
+    if (documentFailure) throw documentFailure;
   };
   signal?.addEventListener('abort', stop, { once: true });
   try {
@@ -191,6 +192,13 @@ async function execute(browser, steps, opts) {
     checkAbort(signal);
     page = await context.newPage();
     if (temp) video = page.video();
+    // 点击、表单提交和脚本也会触发导航，不能仅凭 URL 或错误页上的文字判通过。
+    // 只检查当前页主框架的文档，保留第一个失败，并让浏览器正常显示错误页以便取证。
+    page.on('response', response => {
+      const request = response.request();
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame() && !response.ok())
+        documentFailure ||= new Failure('测试页面未返回成功状态（HTTP ' + response.status() + '）。');
+    });
     await intercept(context, page, opts, block, () => { ioError = true; });
     for (const step of steps) {
       verify();
@@ -203,6 +211,7 @@ async function execute(browser, steps, opts) {
     }
   } catch (error) {
     const blocked = error instanceof Blocked || reason || signal?.aborted;
+    if (!blocked && documentFailure) error = documentFailure;
     const failed = !ioError && (error instanceof Failure || error?.name === 'TimeoutError');
     status = blocked ? 'blocked' : failed ? 'failed' : 'error';
     message = blocked ? (signal?.aborted ? cancelled : reason || error.message)
@@ -227,6 +236,12 @@ async function execute(browser, steps, opts) {
     return { checks, status: 'blocked', message: signal?.aborted ? cancelled : reason };
   }
   if (status === 'passed' && ioError) { status = 'error'; message = '页面请求或会话关闭异常。'; }
+  // 最后一次断言与截图、会话关闭之间也可能收到异步导航响应。
+  if (status === 'passed' && documentFailure) {
+    status = 'failed';
+    message = documentFailure.message;
+    checks.at(-1).passed = false;
+  }
   if (evidenceError) {
     if (status === 'passed') status = 'error';
     message += ' 部分证据未能保存，请检查磁盘和浏览器组件。';

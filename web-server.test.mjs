@@ -13,7 +13,7 @@ async function client(t,options={}) {
   const {secret,demo:baseUrl,sample:markdown,targets}=await (await fetch(url+'/api/config')).json();
   const post=(endpoint,body,headers={},signal)=>fetch(url+'/api/'+endpoint,{
     method:'POST',headers:{'Content-Type':'application/json',Origin:url,'X-Web-Session':secret,...headers},
-    body:JSON.stringify(body),signal
+    body:typeof body==='string'?body:JSON.stringify(body),signal
   });
   const run={baseUrl,markdown,selection:[0],authorized:true,allowAction:true};
   return {url,post,run,targets};
@@ -127,4 +127,33 @@ test('同一时刻只运行一批；客户端断开会通知执行器停止',asy
   assert.equal((await post('run',run)).status,409);
   controller.abort();
   await Promise.race([aborted,new Promise((_,reject)=>setTimeout(()=>reject(new Error('未停止')),2000).unref())]);
+});
+test('Web 运行变量：原文与旧对象互斥，重复键、超限数字和错误格式在执行前被拒绝',async t=>{
+  const calls=[];
+  const {post,run}=await client(t,{runner:async ({variables})=>{
+    calls.push(variables);
+    return {results:[],summary:{}};
+  }});
+  const raw=JSON.stringify(run).slice(0,-1);
+  for(const payload of [
+    raw+',"variables":{"name":"private-marker","name":"other"}}',
+    raw+',"selection":[0]}',
+    raw+',"variables":{"id":9007199254740993}}',
+    {...run,variables:{},variablesJson:'{}'},
+    {...run,variablesJson:{}},
+    ...['[]','null','{','{"name":123}','{"name":{"value":"private-marker"}}',
+      '{"name":"private-marker","\\u006eame":"other"}','{"id":9007199254740993}',
+      '{"id":1e400}','{"__proto__":"x"}'].map(variablesJson=>({...run,variablesJson})),
+    {...run,variables:{name:'x'.repeat(8193)}},
+    {...run,variables:Object.fromEntries(Array.from({length:101},(_,i)=>['key'+i,'x']))}
+  ]){
+    const response=await post('run',payload);
+    assert.equal(response.status,400);
+    assert.doesNotMatch(await response.text(),/private-marker/);
+  }
+  assert.deepEqual(calls,[]);
+  for(const options of [{variablesJson:' {"id":"9007199254740993"} '},{variablesJson:' '},{variables:{name:'示例'}}]){
+    await frames(await post('run',{...run,...options}));
+  }
+  assert.deepEqual(calls,[{id:'9007199254740993'},{},{name:'示例'}]);
 });

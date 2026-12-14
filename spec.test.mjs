@@ -67,7 +67,8 @@ test('从工作台预览到执行：未确认或缺参数时零请求，两项�
   const fixture=createServer((req,res)=>{
     requests++;
     assert.equal(req.url,'/health?region=a%26b');
-    assert.equal(req.headers.authorization,'Bearer synthetic-credential');
+    if(requests===4) assert.equal(req.headers['x-test'],'synthetic-credential');
+    else assert.equal(req.headers.authorization,'Bearer synthetic-credential');
     res.end(JSON.stringify({label:'B',stock:{count:1,price:1.25,tag:'q',archived:false,items:[],old:1}}));
   });
   await new Promise(resolve=>fixture.listen(0,'127.0.0.1',resolve));
@@ -84,6 +85,7 @@ test('从工作台预览到执行：未确认或缺参数时零请求，两项�
   assert.equal(raw.cases.length,0);assert.equal(raw.spec.fields.length,9);
   for(const bad of [{specOptions:undefined},{baseUrl:undefined},{authorized:false},{variables:{}},
     {variables:{specCredential:'example'}},{variables:{specQuery0:'a'}},{variables:{specCredential:' ',specQuery0:'a'}},
+    {specOptions:{...options,auth:'header',header:'__proto__'}},
     {markdown:doc+'\n预期必须成功'}]){
     assert.equal((await post('run',{...payload,...bad})).status,400);
   }
@@ -99,10 +101,40 @@ test('从工作台预览到执行：未确认或缺参数时零请求，两项�
   assert.equal(failed.status,'failed');
   assert.deepEqual(failed.checks.map(c=>c.passed),[true,true,false]);
   assert.deepEqual(failed.fieldSummary,{documented:9,selected:2,executed:2,equality:1});
+  assert.match(failed.evidenceSvg,/文档字段 9 项 · 已选 2 项（存在或类型 1，值匹配 1） · 已执行 2 项/);
+  assert.doesNotMatch(failed.evidenceSvg,/stock|label|credential/);
   const all={...options,checks:raw.spec.fields.map(f=>({line:f.line,path:f.path||'stock.zone',kind:f.path?'type':'exists'}))};
   const absent=await run(all);
   assert.deepEqual(absent.checks.slice(1).map(c=>c.passed),[true,true,true,true,true,true,true,true,false]);
   assert.equal(absent.checks.at(-1).actual,'缺失');
   const passed=await run({...all,checks:all.checks.slice(0,-1)});
   assert.equal(passed.status,'passed');assert.equal(passed.fieldSummary.executed,8);assert.equal(requests,3);
+  assert.match(passed.evidenceSvg,/未验证业务值/);
+  const custom=await run({...options,auth:'header',header:'X-Test',checks:[options.checks[0]]});
+  assert.equal(custom.status,'passed');assert.equal(requests,4);
+});
+
+test('规格表拒绝异常示例与超界数值预期，保留字符串 ID；登录头不得为原型保留名', () => {
+  for(const header of ['__proto__','__PROTO__','Constructor','prototype','Host']) {
+    const plan=parseMarkdown(doc,{...options,auth:'header',header});
+    assert.equal(plan.cases.length,0);
+    assert.ok(plan.issues.length);
+  }
+  for(const [line,path] of [[14,'stock.count'],[15,'stock.price']]) {
+    const plan=parseMarkdown(doc,{...options,checks:[{line,path,kind:'equals',value:'9007199254740993'}]});
+    assert.equal(plan.cases.length,0);
+    assert.equal(plan.issues[0].line,line);
+    assert.match(plan.issues[0].message,/长 ID/);
+  }
+  for(const bad of ['"count":9007199254740993','"count":1,"count":2']) {
+    const plan=parseMarkdown(doc.replace('"count":0',bad),options);
+    assert.equal(plan.cases.length,0);
+    assert.match(plan.issues[0].message,/长 ID|重复字段/);
+  }
+  const valid=parseMarkdown(doc,{...options,auth:'header',header:'X-Test',
+    checks:[{line:12,path:'label',kind:'equals',value:'9007199254740993'}]});
+  assert.deepEqual(valid.issues,[]);
+  assert.equal(valid.cases[0].expect.rules[0].value,'9007199254740993');
+  assert.deepEqual(Object.keys(valid.cases[0].headers),['X-Test']);
+  assert.equal(valid.cases[0].headers['X-Test'],'{{specCredential}}');
 });

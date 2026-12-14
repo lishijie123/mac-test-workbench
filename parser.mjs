@@ -29,37 +29,45 @@ const labels = new Map(Object.entries(fields).flatMap(([key, aliases]) =>
   aliases.map(name => [normalize(name), key])));
 const unwrap = s => s.trim().replace(/^`(.*)`$/, '$1').trim();
 const check = (ok, message) => { if (!ok) throw new Error(message); };
-function data(text) {
+export const safeNumber = n => Number.isFinite(n) && (!Number.isInteger(n) || Number.isSafeInteger(n));
+export const numberError = '数字超出安全范围，长 ID 请使用带双引号的字符串。';
+export class UnsafeJson extends Error {}
+
+export function parseSafeJson(text) {
   let parsed;
   try { parsed = JSON.parse(text); }
   catch { throw new Error('JSON 格式不正确，请检查引号、逗号和括号。'); }
-  // 合法 JSON 中只有对象键后的非空白字符是冒号。逐层检查原始键，避免
-  // JSON.parse 在校验之前用最后一个值覆盖前面的断言（含 Unicode 转义）。
+  // 在合法 JSON 的原始词元中排除字符串里的数字；按对象检查解码后的键。
+  // 不能只遍历 JSON.parse 的结果：它会覆盖重复键，也可能舍入长 ID。
   const objects = [];
-  for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}]/g)) {
+  for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g)) {
     const t = token[0];
     if (t === '{') objects.push(new Set());
     else if (t === '}') objects.pop();
-    else {
+    else if (t[0] !== '"') {
+      if (!safeNumber(Number(t))) throw new UnsafeJson(numberError);
+    } else {
       let i = token.index + t.length;
       while (i < text.length && /\s/.test(text[i])) i++;
       if (text[i] !== ':') continue;
       const name = JSON.parse(t), keys = objects.at(-1);
-      check(!keys.has(name), 'JSON 对象有重复字段，请合并后再执行。');
+      if (keys.has(name)) throw new UnsafeJson('JSON 对象有重复字段，请合并后再执行。');
       keys.add(name);
     }
   }
   return parsed;
 }
+const data = parseSafeJson;
 function safeTree(value, depth = 0) {
   check(depth <= 24, 'JSON 嵌套超过 24 层。');
   if (value !== null && typeof value === 'object') {
     for (const [key, v] of Object.entries(value)) {
       check(!forbidden.has(key), 'JSON 含不安全的字段名。');
+      check(!/\{\{|\}\}/.test(key), 'JSON 对象键不支持变量模板，请使用固定字段名。');
       safeTree(v, depth + 1);
     }
   } else if (typeof value === 'number') {
-    check(Number.isFinite(value), '数字超出范围。');
+    check(safeNumber(value), numberError);
   }
 }
 function only(obj, names, message) {
@@ -98,7 +106,7 @@ function validate(raw, index) {
   const seen = new Set();
   for (const [k, v] of Object.entries(headers)) {
     const lower = k.toLowerCase();
-    check(/^[A-Za-z0-9_-]+$/.test(k) && !reservedHeaders.has(lower) && !/^(proxy-|x-forwarded-)/.test(lower) && !seen.has(lower)
+    check(/^[A-Za-z0-9_-]+$/.test(k) && !forbidden.has(lower) && !reservedHeaders.has(lower) && !/^(proxy-|x-forwarded-)/.test(lower) && !seen.has(lower)
       && typeof v === 'string' && !controls.test(v), '请求头名称重复、受限，或值不是单行字符串。');
     seen.add(lower);
   }
@@ -128,6 +136,17 @@ function validate(raw, index) {
 }
 
 const endpoint = /^(GET|HEAD|PUT|POST|DELETE|PATCH|OPTIONS|TRACE|CONNECT)\s+(\S+)$/i;
+// 普通标题里也会出现“验证码”“状态校验”“双断言”和冒号。
+// 只拦截明确的字段、比较条件或断言指令，不套用规格说明的宽泛关键词。
+function directiveHeading(name) {
+  const label = name.match(/^([^:：]+)[:：]\s*(.*)$/);
+  if (label && (labels.has(normalize(label[1])) ||
+      /断言|^(?:业务|字段|结果|响应|json)?(?:校验|验证)$|^响应|返回值|业务规则|请求头|授权头|字段|^x-|^authorization$|^cookie$/i.test(label[1].trim()) ||
+      /^(?:[{"\[]|-?\d|\b(?:true|false|null|Bearer|Basic)\b)/i.test(label[2]))) return true;
+  return /[=<>≥≤≠]|预期|期望|必须|应当|应为|应返回|应等于|只能|只允许|不得|不可为空|成功条件|业务条件|额外要求|应(?:不)?(?:大于|小于|包含|匹配|满足)|\b(?:assert|expect|expected|must|should)\b/i.test(name) ||
+    /^(?:业务|字段|响应|结果|json)\s*(?:校验|验证)(?:\s|$)/i.test(name) ||
+    /^(?:(?:业务|响应|字段|json\s*)?断言|请求头|请求体|请求参数|提取变量|状态码|响应包含|body\b|headers?\b|status\b|json\b|contains\b|extract\b)/i.test(name);
+}
 function assign(raw, field, value) {
   function put(obj, k, v) {
     check(!Object.hasOwn(obj, k), '字段重复，请用不同的 Markdown 标题分隔用例。');
@@ -204,7 +223,7 @@ export function parseMarkdown(markdown, specOptions) {
   }
 
   const lines = markdown.replace(/^\uFEFF/, '').split(/\r\n?|\n/);
-  const spec = parseSpec(lines, specOptions, {cells, validate, validatePath, dotPath, data, safeTree});
+  const spec = parseSpec(lines, specOptions, {cells, validate, validatePath, dotPath, data, safeTree, UnsafeJson});
   if (spec) return spec;
   if (specOptions !== undefined) { issue(1, "当前文档与补充规则不匹配，请重新导入。"); return done(); }
   for (let i = 0; i < lines.length; i++) {
@@ -275,6 +294,8 @@ export function parseMarkdown(markdown, specOptions) {
       const sub = labels.get(normalize(name.replace(/[:：]$/, '')));
       if (start && ['body', 'headers', 'expect', 'json', 'extract', 'contains', 'status'].includes(sub)) {
         set(sub, '', line);
+      } else if (!endpoint.test(name) && (sub || directiveHeading(name))) {
+        fail(line, '标题疑似包含字段或断言，不能当作分组。请去掉标题标记，改为单独的“字段：值”行。');
       } else {
         const depth = s.match(/^#+/)[0].length;
         flush(depth);

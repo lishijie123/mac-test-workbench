@@ -103,7 +103,19 @@ function resetPermission(){
   $('auth').checked=$('write').checked=false;
 }
 let specOptions, runtime=[], choices=[];
-function missingValues(){return runtime.some(v=>!v.input.value.trim())}
+function clearReport(){
+  results=[];complete=false;lastUrl='';stamp='';
+  $('report').hidden=$('retry').disabled=$('download').disabled=true;
+  $('entries').replaceChildren();$('stats').replaceChildren();
+  $('progress').textContent=$('when').textContent=$('retryHint').textContent='';
+}
+function inputsChanged(){
+  clearReport();resetPermission();warn();refresh();
+}
+function runtimeIssue(){
+  if(runtime.some(v=>v.input.value.length>8192))return '每个查询参数或凭据最多 8192 个字符，请缩短后再测试。';
+  return runtime.some(v=>!v.input.value.trim())?'待补充：请填写查询参数和所需凭据。':'';
+}
 function clearSpec(){
   runtime=[]; choices=[]; specOptions=undefined;
   $('spec').replaceChildren();$('spec').hidden=true;
@@ -178,7 +190,7 @@ function renderSpec(spec){
       box.replaceChildren(el('small','先选环境再填写，仅本次使用。切换环境将清空。'));
       runtime=spec.query.map((key,i)=>({key:'specQuery'+i,input:input(box,'查询参数 · '+key,'填实际值，不用 URL 编码')}));
       if(spec.login)runtime.push({key:'specCredential',input:input(box,options.auth==='bearer'?'测试令牌（不带 Bearer）':'测试登录头的完整值','仅限授权测试凭据','password')});
-      for(const r of runtime)r.input.oninput=()=>{resetPermission();refresh()};
+      for(const r of runtime)r.input.oninput=inputsChanged;
       $('base').value='';updateEnvironment();$('base').focus();
     }catch(e){warn(e.message)}
     finally{controls.forEach(e=>e.disabled=false);lock(false)}
@@ -186,15 +198,15 @@ function renderSpec(spec){
   change.onclick=()=>{
     if(busy)return;
     headerLabel.textContent='待补充 1 · 可执行 0';
-    specOptions=undefined;cases=[];boxes=[];runtime=[];results=[];complete=false;
-    $('cases').replaceChildren();$('runtime').replaceChildren();$('runtime').hidden=$('report').hidden=true;
+    specOptions=undefined;cases=[];boxes=[];runtime=[];clearReport();
+    $('cases').replaceChildren();$('runtime').replaceChildren();$('runtime').hidden=true;
     panel.hidden=false;change.hidden=true;resetPermission();refresh();warn();
   };
   panel.append(apply);root.append(change);
 }
 
 function refresh(){
-  const selection=selected();
+  const selection=selected(),problem=runtimeIssue();
   const writes=selection.filter(i=>!readOnly(cases[i])).length;
   const count=selection.length;
   $('count').textContent='已选 '+count+' / '+cases.length+' 条 · '+writes+' 条写请求';
@@ -204,10 +216,14 @@ function refresh(){
   $('write').disabled=busy || !writes;
   if(!writes) $('write').checked=false;
   $('run').textContent=busy?'执行中…':'开始测试 · '+count+' 条';
-  $('run').disabled=busy || missingValues() || !count || !draft || issues.length>0 || !$('base').value || !$('auth').checked;
-  $('note').textContent=!$('spec').hidden && !specOptions?'请先完成左侧的规格核对。':issues.length?'请先修改文档中标注的问题。':!count?'至少选择一条用例。':!$('base').value?'选择本地演示，或在启动时添加你的测试地址。':missingValues()?'待补充：请填写查询参数和所需凭据。':writes && !$('write').checked?'将拦截 '+writes+' 条写请求，依赖它们的用例也可能被拦截。':'请求将发送至 '+$('base').value;
-  $('note').className='notice '+(issues.length || writes && !$('write').checked?'warning':'hint');
-  $('retry').disabled=busy || missingValues() || !complete || lastUrl!==$('base').value || !$('auth').checked || !retryIndices().length;
+  $('run').disabled=busy || !!problem || !count || !draft || issues.length>0 || !$('base').value || !$('auth').checked;
+  $('note').textContent=!$('spec').hidden && !specOptions?'请先完成左侧的规格核对。':issues.length?'请先修改文档中标注的问题。':!count?'至少选择一条用例。':!$('base').value?'选择本地演示，或在启动时添加你的测试地址。':problem?problem:writes && !$('write').checked?'将拦截 '+writes+' 条写请求，依赖它们的用例也可能被拦截。':'请求将发送至 '+$('base').value;
+  $('note').className='notice '+(problem || issues.length || writes && !$('write').checked?'warning':'hint');
+  const retry=retryIndices();
+  $('retry').disabled=$('run').disabled || !retry.length;
+  if(complete)$('retryHint').textContent=retry.length
+    ?'可重跑当前勾选的失败只读用例：'+retry.map(i=>'#'+(i+1)).join('、')+'。不会重放写请求或继承提取值。'
+    :'当前勾选项中没有可重跑的失败 GET / HEAD。写请求和被拦截用例不会自动重试。';
   $('download').disabled=busy || !complete;
 }
 function lock(state){
@@ -219,7 +235,7 @@ function lock(state){
   refresh();
 }
 function updateEnvironment(){
-  resetPermission();
+  clearReport();resetPermission();warn();
   $('variables').value='';
   const url=$('base').value;
   for(const r of runtime){r.input.value='';r.input.disabled=!url}
@@ -246,10 +262,10 @@ function showCase(c,i){
 }
 function edit(){
   if(busy) return;
-  clearSpec();draft=null;cases=[];boxes=[];issues=[];results=[];complete=false;
+  clearSpec();draft=null;cases=[];boxes=[];issues=[];clearReport();
   $('editor').hidden=$('imports').hidden=false;
-  $('edit').hidden=$('plan').hidden=$('report').hidden=true;
-  $('cases').replaceChildren();$('entries').replaceChildren();
+  $('edit').hidden=$('plan').hidden=true;
+  $('cases').replaceChildren();
   $('variables').value='';
   resetPermission();warn();
   $('parse').disabled=!config || !$('md').value.trim();
@@ -309,12 +325,14 @@ $('edit').onclick=edit;$('parse').onclick=parse;
 $('all').onchange=()=>{boxes.forEach(b=>b.checked=$('all').checked);resetPermission();refresh()};
 $('base').onchange=updateEnvironment;
 $('auth').onchange=$('write').onchange=refresh;
-$('variables').oninput=()=>{resetPermission();refresh()};
+$('variables').oninput=$('timeout').onchange=inputsChanged;
 function retryIndices(){
-  return results.filter(r=>['failed','error'].includes(r.status) && readOnly(r)).map(r=>r.index);
+  if(!complete || lastUrl!==$('base').value)return [];
+  return results.filter(r=>boxes[r.index]?.checked && ['failed','error'].includes(r.status)
+    && readOnly(r) && readOnly(cases[r.index])).map(r=>r.index);
 }
 function updateStats(total){
-  $('progress').textContent=complete?'已完成 '+results.length+' 条':'已返回 '+results.length+' / '+total;
+  $('progress').textContent=complete?'上一批已完成 '+results.length+' 条（不随当前勾选变化）':'已返回 '+results.length+' / '+total;
   $('bar').max=total;$('bar').value=results.length;
   $('stats').replaceChildren(...Object.entries(labels).map(([key,name])=>{
     const tile=el('div',name,key);tile.append(el('b',String(results.filter(x=>x.status===key).length)));return tile;
@@ -326,13 +344,13 @@ function addResult(r){
   title.append(el('span',labels[r.status],'tag '+r.status),el('strong',(r.index+1)+'. '+r.name),el('small',(r.httpStatus?'HTTP '+r.httpStatus+' · ':'')+r.durationMs+' ms'));
   if(r.fieldSummary){
     const f=r.fieldSummary;
-    title.append(el('small','已测 '+f.executed+'/'+f.documented+' 个字段'+(f.equality?'':' · 未校验业务值')));
+    title.append(el('small','已测 '+f.executed+'/'+f.documented+' 个字段'+(f.equality?' · 选定值检查 '+f.equality+' 项':' · 未校验业务值')));
   }
   details.append(title,el('p',r.method+' '+r.path,'muted'),el('p',r.message));
   if(r.assertionScope==='http-status-only')details.append(el('p','校验范围：仅 HTTP 状态码；不代表业务结果通过。','notice warning'));
   if(r.fieldSummary){
     const f=r.fieldSummary;
-    details.append(el('p','文档 '+f.documented+' 项 · 已选 '+f.selected+' 项 · 实测 '+f.executed+' 项 · 未测 '+(f.documented-f.executed)+' 项'+(!f.equality?'。未校验业务值。':''),'notice hint'));
+    details.append(el('p','文档 '+f.documented+' 项 · 已选 '+f.selected+' 项 · 实测 '+f.executed+' 项 · 未测 '+(f.documented-f.executed)+' 项。已选：存在或类型检查 '+(f.selected-f.equality)+' 项，值检查 '+f.equality+' 项。'+(!f.equality?'未校验业务值。':''),'notice hint'));
   }
   for(const c of r.checks || []){
     let text=(c.passed?'✓ ':'× ')+c.label;
@@ -362,26 +380,27 @@ function addResult(r){
 $('failedOnly').onchange=()=>{
   for(const row of $('entries').children) row.hidden=$('failedOnly').checked && row.dataset.status==='passed';
 };
-async function execute(selection,retry=false){
-  if(busy || !selection.length || !$('auth').checked || !draft || issues.length)return;
-  let variables;
-  try{
-    variables=specOptions?Object.fromEntries(runtime.map(r=>[r.key,r.input.value])):JSON.parse($('variables').value.trim()||'{}');
-    if(!variables || typeof variables!=='object' || Array.isArray(variables))throw Error();
-  }catch{
-    $('settings').open=true;$('variables').focus();
-    return warn('变量需要 JSON 对象，例如 {"id":123}。');
+async function execute(retry=false){
+  if(busy || $('run').disabled || !$('auth').checked || !draft || issues.length || runtimeIssue())return;
+  const selection=retry?retryIndices():selected();
+  if(!selection.length)return;
+  if(retry){
+    const names=selection.map(i=>'#'+(i+1)+' '+cases[i].method+' · '+cases[i].name);
+    if(!confirm('仅重跑当前勾选且失败或出错的 '+selection.length+' 条只读用例：\n'+names.join('\n')+
+      '\n不会重放写请求或继承提取值。依赖登录时，请重新选择前置用例一起运行。继续将替换上一批报告。'))return;
   }
-  if(retry && !confirm('只重跑失败或出错的 GET / HEAD。不会重放登录等写操作，也不会继承提取值。缺少变量时请按原顺序重新选择前置用例。继续将替换当前报告。'))return;
+  clearReport();warn();
+  const vars=specOptions?{variables:Object.fromEntries(runtime.map(r=>[r.key,r.input.value]))}
+    :{variablesJson:$('variables').value||'{}'};
   const baseUrl=$('base').value;
   const allowWrite=!retry && $('write').checked;
-  lock(true);warn();
+  lock(true);
   try{
-    const res=await post('run',{markdown:draft,specOptions,baseUrl,selection,variables,authorized:true,allowWrite,timeoutMs:Number($('timeout').value)});
-    complete=false;lastUrl=baseUrl;stamp=new Date().toISOString();results=[];
-    $('report').hidden=false;$('entries').replaceChildren();$('failedOnly').checked=false;
+    lastUrl=baseUrl;stamp=new Date().toISOString();
+    const res=await post('run',{markdown:draft,specOptions,baseUrl,selection,...vars,authorized:true,allowWrite,timeoutMs:Number($('timeout').value)});
+    $('report').hidden=false;$('failedOnly').checked=false;
     $('when').textContent=baseUrl+' · '+new Date(stamp).toLocaleString('zh-CN');
-    $('retryHint').textContent='';updateStats(selection.length);
+    updateStats(selection.length);
     $('report').scrollIntoView({block:'start'});
     const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer='';
@@ -401,14 +420,14 @@ async function execute(selection,retry=false){
       }
     }
     if(!complete)throw Error('未收到完整报告，请先检查服务，避免重复提交。');
-    $('retryHint').textContent=retryIndices().length?'仅重跑断言失败或出错的 GET / HEAD；提取变量不会跨批次保留，依赖登录时请重新勾选前置用例。':'没有可单独重跑的失败只读用例。写请求和被拦截用例不会自动重试。';
   }catch(e){
-    if(!complete)$('progress').textContent='未完成，请核对已发送的请求';
+    complete=false;
+    $('progress').textContent='未完成，请核对已发送的请求';
     warn(e.message || '连接中断，请检查本机服务。');
   }finally{$('write').checked=false;lock(false)}
 }
-$('run').onclick=()=>execute(selected());
-$('retry').onclick=()=>execute(retryIndices(),true);
+$('run').onclick=()=>execute();
+$('retry').onclick=()=>execute(true);
 $('download').onclick=()=>{
   if(!complete || busy)return;
   const summary={total:results.length};

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { parseSafeJson } from './parser.mjs';
 import { parseWebMarkdown } from './web-parser.mjs';
 import { runWebCases } from './web-runner.mjs';
 import { startWebFixture } from './web-fixture.mjs';
@@ -31,8 +32,8 @@ async function body(req) {
     check(size <= 4 * 1024 * 1024, '请求内容过大。');
     chunks.push(chunk);
   }
-  try { data = JSON.parse(Buffer.concat(chunks).toString()); }
-  catch { throw new InputError('请提交有效的 JSON。'); }
+  try { data = parseSafeJson(Buffer.concat(chunks).toString()); }
+  catch (err) { throw new InputError('请求参数：' + err.message); }
   check(record(data), '请提交 JSON 对象。');
   return data;
 }
@@ -106,7 +107,7 @@ export async function startWebServer({port=4322, targets=[], runner=runWebCases}
         await pipeline(info.file.createReadStream({start:0}),res);
         return;
       }
-      const {markdown,selection,baseUrl,variables={},timeoutMs=5000}=data;
+      const {markdown,selection,baseUrl,timeoutMs=5000}=data;
       check(typeof markdown==='string' && markdown.trim() && Buffer.byteLength(markdown)<=512*1024,'请提供不超过 512 KB 的 Markdown 文档。');
       const plan=parseWebMarkdown(markdown);
       if (req.url==='/api/parse') return json(200,plan);
@@ -121,9 +122,19 @@ export async function startWebServer({port=4322, targets=[], runner=runWebCases}
       check(allowAction || !cases.some(c=>c.steps.some(s=>['click','fill'].includes(s.action))),'包含点击或填写。请单独允许操作，或取消选择相关用例。');
       check(!recordVideo || captureEvidence,'录屏需先开启截图取证。');
       check(Number.isInteger(timeoutMs) && timeoutMs>=500 && timeoutMs<=30000,'单步超时应为 500 至 30000 毫秒。');
-      check(record(variables) && Buffer.byteLength(JSON.stringify(variables))<=32768 &&
+      // 浏览器直传原文，避免先行解析吞掉重复键；旧版仍可传对象。
+      let {variables={}}=data;
+      if (Object.hasOwn(data,'variablesJson')) {
+        check(!Object.hasOwn(data,'variables'),'不能同时提供 variables 和 variablesJson。');
+        check(typeof data.variablesJson==='string','运行变量必须为 JSON 文本。');
+        try { variables=parseSafeJson(data.variablesJson.trim() || '{}'); }
+        catch (err) { throw new InputError('运行变量：' + err.message); }
+      }
+      check(record(variables) && Object.keys(variables).length<=100 &&
         Object.entries(variables).every(([k,v])=>/^[a-zA-Z_][a-zA-Z_0-9]{0,63}$/.test(k) &&
-        !['constructor','prototype','__proto__'].includes(k) && typeof v==='string'),'变量名使用英文字母、数字或下划线，值为字符串，总计不超过 32 KB。');
+        !['constructor','prototype','__proto__'].includes(k) && typeof v==='string' && v.length<=8192) &&
+        Buffer.byteLength(JSON.stringify(variables))<=32768,
+        '变量名使用英文字母、数字或下划线，值为不超过 8192 字符的字符串，最多 100 项、共 32 KB。');
       if (current) return json(409,{error:'已有测试在运行，请等它结束。'});
       const controller=new AbortController();
       current=controller;

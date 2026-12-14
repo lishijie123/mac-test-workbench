@@ -4,7 +4,7 @@ const allowedTypes = new Map(Object.entries({
   integer: 'integer', int: 'integer', string: 'string', object: 'object',
   number: 'number', boolean: 'boolean', bool: 'boolean', array: 'array'
 }));
-const looksLikeRule = s => /断言|预期|期望|必须|应当|应为|应返回|应等于|只能|只允许|不得|不可为空|校验|验证|成功条件|业务条件|额外要求|应(?:不)?(?:大于|小于|包含|匹配|满足)|[<>!=]=|[<>]\s*[-+]?\d|[≥≤≠]|\b(?:assert|expect|expected|must|should)\b/i.test(s);
+export const looksLikeRule = s => /断言|预期|期望|必须|应当|应为|应返回|应等于|只能|只允许|不得|不可为空|校验|验证|成功条件|业务条件|额外要求|应(?:不)?(?:大于|小于|包含|匹配|满足)|[<>!=]=|[<>]\s*[-+]?\d|[≥≤≠]|\b(?:assert|expect|expected|must|should)\b/i.test(s);
 const known = new Set(['地址','接口说明','接口地址','API版本','后端对接人','请求方式','是否登录','请求头部','请求参数','入参规范','入参示例','响应参数','响应示例','使用备注']);
 const empty = s => /^\s*(?:<br\s*\/?>\s*)*$/i.test(s || '');
 const assert = (valid, message) => { if (!valid) throw Error(message); };
@@ -28,7 +28,7 @@ function samplePaths(text, data, safeTree) {
   return paths;
 }
 
-export function parseSpec(lines, options, {cells, validate, validatePath, dotPath, data, safeTree}) {
+export function parseSpec(lines, options, {cells, validate, validatePath, dotPath, data, safeTree, UnsafeJson}) {
   const top = lines.findIndex(s => s.trim() && !/^#{1,6}\s+/.test(s.trim()));
   if (top < 0 || !/^\|?\s*地址\s*\|/.test(lines[top].trim()) ||
       !lines.some(s => /^\|?\s*接口地址\s*\|/.test(s.trim()))) return null;
@@ -106,7 +106,11 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
     let paths = new Map();
     if (sample) {
       try { paths=samplePaths(sample,data,safeTree); }
-      catch { assert(!looksLikeRule(sample),'响应示例含无法转换的预期。'); notice('示例无法准确解析，请手动核对每项字段路径。'); }
+      catch (err) {
+        if (err instanceof UnsafeJson) throw err;
+        assert(!looksLikeRule(sample),'响应示例含无法转换的预期。');
+        notice('示例无法准确解析，请手动核对每项字段路径。');
+      }
     }
     line=rows.get('响应参数')?.line || top+1;
     assert(fields.length, '缺少响应参数说明。');
@@ -125,12 +129,14 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
     const {status,checks,auth,header}=options;
     assert(Number.isInteger(status) && status>=100 && status<=599,'请指定 HTTP 预期状态码。');
     assert(Array.isArray(checks) && checks.length && checks.length<=fields.length,'请至少选择一项响应字段检查。');
-    const headers={};
+    const headers=Object.create(null);
     if (spec.login) {
+      line=rows.get('是否登录').line;
       assert(auth==='bearer' || auth==='header','请选择登录方式。');
       if (auth==='bearer') headers.Authorization='Bearer {{specCredential}}';
       else {
         assert(typeof header==='string' && /^[\w-]{1,80}$/.test(header),'请提供有效的登录头名称。');
+        assert(!['__proto__','constructor','prototype'].includes(header.toLowerCase()), '登录头名称为保留名，请更换。');
         headers[header]='{{specCredential}}';
       }
     } else assert(!auth && !header,'无需登录的接口不能携带登录配置。');

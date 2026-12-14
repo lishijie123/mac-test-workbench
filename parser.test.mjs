@@ -138,3 +138,45 @@ test('前言、分组、显式说明、仅状态码检查给出非阻断提示�
   assert.match(r.notices[2].message, /仅检查 HTTP/);
   assert.deepEqual(parseMarkdown('GET /ok\n状态码：200\n响应包含：ok').notices, []);
 });
+
+test('整型安全边界、科学计数法、嵌套数组和模板键：仅允许无损长 ID 字符串', () => {
+  for (const raw of ['9007199254740992','-9007199254740993','9.007199254740993e15','1e400']) {
+    rejects('POST /x\n状态码：200\n请求体：{"rows":[{"id":'+raw+'}]}');
+    rejects('GET /x\n状态码：200\nJSON 断言：{"data.id":'+raw+'}');
+    rejects('|请求|状态码|JSON 断言|\n|---|---|---|\n|GET /x|200|{"id":'+raw+'}|');
+    rejects('~~~json\n[{"method":"POST","path":"/x","body":'+raw+',"expect":{"status":200}}]\n~~~');
+  }
+  rejects('POST /x\n状态码：200\n请求体：{"rows":[{"prefix-{{missing}}":true}]}');
+  const valid = parseMarkdown('POST /x\n状态码：200\n请求体：{"id":"9007199254740993","n":[9007199254740991,-9007199254740991,1.23e-3]}');
+  assert.deepEqual(valid.issues,[]);
+  assert.deepEqual(valid.cases[0].body,{id:'9007199254740993',n:[Number.MAX_SAFE_INTEGER,Number.MIN_SAFE_INTEGER,0.00123]});
+});
+
+test('标题中的行内字段、约束或断言不能静默变成分组；原有字段小节仍可用', () => {
+  for (const label of ['JSON 断言: {"ok":false}','**业务断言：** ok 必须为假','Expected: fail',
+    '响应包含 失败','状态码 403','业务条件：size > 0','ok == false','提取变量：{"v":"id"}',
+    '业务校验：ok 为假','业务校验 ok 非空','额外字段：模拟值','验证：ok 非空','请求方式：POST','响应内容：失败','字段断言 ok 为假',
+    'ok: false','Authorization: Bearer example','X-Trace: placeholder','请求体: {"id":1}']) {
+    const plan = parseMarkdown('## GET /a\n状态码: 200\n### '+label+'\n#### GET /b\n状态码: 200');
+    assert.equal(plan.issues[0]?.line,3,label);
+    assert.match(plan.issues[0].message,/标题/);
+  }
+  const valid=parseMarkdown('# 账户服务\n## GET /a?size=1\n状态码: 200\n### JSON 断言\n{"ok":false}');
+  assert.deepEqual(valid.issues,[]);
+  assert.equal(valid.cases[0].expect.json.ok,false);
+});
+
+test('描述性标题和分组允许含验证码、验证、校验、双断言和冒号，不改变实际 JSON 预期', () => {
+  const request = '\n请求：GET /health\n预期状态码：200\nJSON 断言：{"ok":false}';
+  for (const title of ['## 获取验证码','## 用户身份验证','## 查询用户：正常流程','# 接口验证',
+    '## 双断言·只错第二条','## 校验登录状态','## 订单状态校验','## 获取验证码：正常流程']) {
+    const plan = parseMarkdown(title + request);
+    assert.deepEqual(plan.issues,[],title);
+    assert.equal(plan.cases.length,1);
+    assert.equal(plan.cases[0].name,title.replace(/^#+ /,''));
+    assert.deepEqual(plan.cases[0].expect,{status:200,json:{ok:false}});
+  }
+  const group = parseMarkdown('# 接口验证\n## 查询用户：正常流程\n### 获取验证码' + request);
+  assert.deepEqual(group.issues,[]);
+  assert.equal(group.cases[0].expect.json.ok,false);
+});

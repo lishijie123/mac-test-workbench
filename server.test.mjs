@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import { startServer, renderEvidence } from './server.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -75,4 +76,56 @@ test('结果证据图只接收白名单字段，不导出用例名、密钥、�
   assert.match(svg,/#20</);
   assert.match(svg,/失败优先/);
   assert.doesNotMatch(svg,/PRIVATE|script|href=|onload=/);
+});
+
+test('真实入口在 HTTP 400 时零发包：原始变量、外层 JSON、Markdown 数值和标题均严格校验', async t => {
+  const sent=[];
+  const target=createServer(async(req,res)=>{
+    let body='';
+    for await (const chunk of req) body+=chunk;
+    sent.push([req.method, req.url, body]);
+    res.end('{"ok":true}');
+  });
+  await new Promise(resolve=>target.listen(0,'127.0.0.1',resolve));
+  t.after(()=>target.close());
+  const baseUrl='http://127.0.0.1:'+target.address().port;
+  const app=await startServer({port:0,targets:[baseUrl]});
+  t.after(app.close);
+  const {secret}=await (await fetch(app.url+'/api/config')).json();
+  const send=body=>fetch(app.url+'/api/run',{method:'POST',
+    headers:{Origin:app.url,'Content-Type':'application/json','X-MD-Session':secret},body});
+  const payload={markdown:'GET /a?id={{id}}\n状态码: 200\n## POST /b\n状态码: 200\n请求体: {"id":"{{id}}"}',
+    authorized:true,allowWrite:true,selection:[0,1],baseUrl};
+  const base=JSON.stringify(payload).slice(0,-1);
+  for(const [body,error] of [
+    [base+',"variables":{"id":9007199254740993}}',/请求参数.*长 ID/],
+    [base+',"variables":{"id":1,"\\u0069d":2}}',/请求参数.*重复/],
+    [base+',"allowWrite":false}',/重复/],
+    [JSON.stringify({...payload,variablesJson:'{"id":9007199254740993}'}),/运行变量.*长 ID/],
+    [JSON.stringify({...payload,variablesJson:'{"id":1,"id":2}'}),/运行变量.*重复/],
+    [JSON.stringify({...payload,variablesJson:'{}',variables:{}}),/不能同时/],
+    [JSON.stringify({...payload,variablesJson:'{"id":'}),/运行变量.*格式/],
+    [JSON.stringify({...payload,markdown:payload.markdown.replace('"{{id}}"','9007199254740995')}),/第 5 行.*长 ID/],
+    [JSON.stringify({...payload,selection:[0],markdown:'## GET /a\n状态码: 200\n### JSON 断言: {"ok":false}\n#### GET /b\n状态码: 200'}),/第 3 行.*标题/]
+  ]) {
+    const res=await send(body);
+    assert.equal(res.status,400);
+    const {error:message}=await res.json();
+    assert.match(message,error);
+    assert.doesNotMatch(message,/900719925/);
+  }
+  assert.deepEqual(sent,[]);
+  const res=await send(JSON.stringify({...payload,variablesJson:'{"id":"9007199254740993"}'}));
+  assert.equal(res.status,200);
+  assert.equal(JSON.parse((await res.text()).trim().split('\n').at(-1)).data.passed,2);
+  assert.deepEqual(sent,[['GET','/a?id=9007199254740993',''],['POST','/b','{"id":"9007199254740993"}']]);
+});
+
+test('拦截时证据图如实显示已选但未执行，拒绝回显任意字段内容', () => {
+  const scope={documented:9,selected:2,equality:2,executed:0};
+  const svg=renderEvidence({status:'blocked',fieldSummary:scope},1,'2026-01-01T00:00:00Z');
+  assert.match(svg,/已执行 0 项/);
+  assert.match(svg,/字段检查未执行，业务值未验证/);
+  const forged=renderEvidence({status:'failed',fieldSummary:{...scope,documented:'<script>PRIVATE</script>'}},1,'2026-01-01T00:00:00Z');
+  assert.doesNotMatch(forged,/PRIVATE|script/);
 });

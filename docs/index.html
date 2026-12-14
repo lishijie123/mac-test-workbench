@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
-<title>接口测试工作台 · v0.3 交互原型</title>
+<title>接口测试工作台 · v0.4 交互原型</title>
 <style>
 :root{--ink:#202137;--muted:#63677d;--line:#e0e2ec;--main:#5946d8;--tint:#f0efff;--green:#087459;--amber:#955006;--red:#b63051}
 *{box-sizing:border-box}
@@ -105,35 +105,73 @@ dialog h2{font-size:20px}
  .small,small{font-size:12px}.card{border-radius:14px}footer{margin-top:16px}footer button{font-size:13px}
 }
 @media(max-width:370px){.brand{font-size:15px}header button{padding:5px 7px}.hero{padding:16px}.hero h1{font-size:24px}.hero button:not(.quiet){padding:9px}.hero .row{gap:5px}.art{max-width:190px}}
+.modes{background:#f6f6fa;padding:4px;border-radius:12px;gap:1px}
+.modes button{border:0;color:var(--muted);padding:6px 14px;background:transparent}
+.modes [aria-pressed=true]{color:var(--main);background:#fff;box-shadow:0 1px 4px #1b15511a}
+#stateList .case{gap:6px;padding:14px 17px}
+#stateList h3{font-size:15px}
+.people label{padding:9px 11px;border:1px solid var(--line);border-radius:10px;font-size:14px}
+.people label:has(input:checked){background:#f6f5ff;border-color:#d7d3ff}
+.people label small{font-weight:400;margin-left:auto}
+.people{gap:7px}.stateSetup{gap:12px}
+#stateList{gap:9px}
+.stateGrid{grid-template-columns:minmax(0,1fr) minmax(330px,.74fr)}
+.stateGrid aside{position:static}
+.stateSetup .check{align-items:baseline}
+.stateSetup input{align-self:center}
+.stateHistory>summary{font-size:13px}
+.stateHistory p{font-size:13px;padding:5px 0}
+.stateStats{margin-bottom:15px}
+.stateStats b{font-size:23px}
+.source{max-height:43vh;overflow:auto;font-size:12px}
+.stateNumber{color:#6f63c4;font-size:12px;font-family:monospace}
+@media (max-width:760px){
+ header>.wrap{padding-top:12px;padding-bottom:12px}
+ .stateGrid{grid-template-columns:minmax(0,1fr)}
+ #stateList .case{padding:12px 14px}
+ #stateList .tag{white-space:normal}
+ .stateSetup{gap:10px}
+ .modes button{padding:5px 9px}
+ .stateGrid .stateSetup{grid-row:1}
+ .stateStats .card:last-child{grid-column:1/-1}
+}
+@media(max-width:460px){
+ .switches{width:100%;justify-content:space-between}
+ .switches>.modes{gap:0}
+ .switches>.modes button{padding:5px 15px}
+ .stateStats .card{padding:11px}
+}
+
+.stateStats{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:760px){.stateStats{grid-template-columns:repeat(2,minmax(0,1fr))}.stateStats .card:last-child{grid-column:auto}}
 </style>
 </head>
 <body>
 <header><div class="wrap row space">
 <div class="brand row"><span class="mark"><svg width="25" height="25" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><path d="M8 4H5v18h3m10-18h3v18h-3M8 13l3.6 3.5L18 10"/></svg></span>接口测试工作台</div>
-<div class="row"><button data-do="project">项目设置</button><button data-do="feedback">反馈</button></div>
+<div class="row switches"><div class="row modes"><button data-do="states" id="goStates">状态自动化</button><button data-do="fields" id="goFields">字段检查</button></div><button data-do="feedback">反馈</button></div>
 </div></header>
 <main class="wrap">
 <nav class="nav row space" aria-label="工作流程">
 <div class="row tabs"><button id="planTab" data-do="plan">01　测试计划</button><button id="reportTab" data-do="report" disabled>02　模拟报告</button></div>
-<span class="notice row tight"><svg width="15" height="16" viewBox="0 0 16 17" fill="none" stroke="#7362c4" stroke-width="1.5"><path d="M8 1 2 3v5c0 4 6 8 6 8s6-4 6-8V3Z"/><path d="m5 8 2 2 4-4"/></svg>v0.3 交互原型｜只模拟，不请求业务接口</span>
+<span class="notice row tight"><svg width="15" height="16" viewBox="0 0 16 17" fill="none" stroke="#7362c4" stroke-width="1.5"><path d="M8 1 2 3v5c0 4 6 8 6 8s6-4 6-8V3Z"/><path d="m5 8 2 2 4-4"/></svg>v0.4 交互原型｜本地模拟，不请求业务接口</span>
 </nav>
 <div id="view"></div>
 <footer class="row space"><span>仅供流程评审 · 不接入真实服务，不采集截图或录像。</span><button class="quiet" data-do="feedback">复制反馈模板 →</button></footer>
 </main>
-<input id="file" type="file" accept=".md,text/markdown" hidden>
+
 <dialog id="panel" aria-labelledby="panelTitle"></dialog>
 <div role="status" id="toast" hidden></div>
 <template id="welcome">
 <section class="card hero">
-<div><span class="tag">DEMO　/　订单中心</span>
-<h1>从一份文档开始测试</h1>
-<p>导入 Markdown，核对字段和缺少的参数。切换模拟响应，看看哪些检查能发现问题。</p>
+<div><span class="tag">状态自动化　/　合成演示</span>
+<h1>一份文档，六个状态检查</h1>
+<p>从接口说明里找出需要验证的状态，自动配对测试身份。试试少一个身份会漏测什么。</p>
 <div class="row">
-<button class="primary" data-do="sample">使用内置示例　→</button>
-<button data-do="upload">本地导入 .md</button>
+<button class="primary" data-do="states">导入内置示例　→</button>
+<button data-do="preview">查看示例文档</button>
 </div>
-<small>仅支持本页的合成样例。请勿导入公司资料或真实凭据。</small><br>
-<button class="quiet" data-do="download">↓ 下载样例文档</button>
+<small>只用预设数据，不接收公司文件、地址或凭据。</small>
 </div>
 <svg class="art" viewBox="0 0 400 280" aria-hidden="true" fill="none">
 <defs><linearGradient id="fileBg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8a7afd"/><stop offset="1" stop-color="#4734c0"/></linearGradient><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.4" fill="#cecaef"/></pattern></defs>
@@ -161,9 +199,9 @@ dialog h2{font-size:20px}
 </svg>
 </section>
 <section class="flow">
-<article class="card"><span>01</span><h3>文档变成接口卡片</h3><p>试读两条示例接口，查看字段匹配和未定位项。</p></article>
-<article class="card"><span>02</span><h3>集中补齐缺项</h3><p>共享项目设置，只补缺少的地区。也可以先测就绪项。</p></article>
-<article class="card"><span>03</span><h3>查看差异，单项复测</h3><p>模拟金额类型异常，核对期望与实际，保留上次结果。</p></article>
+<article class="card"><span>01</span><h3>从原文找到状态</h3><p>5 项有明确定义，1 项只来自示例，需先确认。</p></article>
+<article class="card"><span>02</span><h3>按已知条件配对</h3><p>选择合成身份 A、B、C，同一身份的检查合并模拟。</p></article>
+<article class="card"><span>03</span><h3>只复测出错项</h3><p>模拟收藏状态错了，看看本轮与累计结果有何不同。</p></article>
 </section>
 </template>
 <script>
@@ -183,19 +221,6 @@ const heading='# 订单中心 · 合成体验文档';
 const fieldLines=[...fields.map(k=>'- '+k.split('.').pop()+': '+types[k]),'- name: string'];
 const sections=catalog.map(c=>['## '+c.title,'GET '+c.path,...(c.region?['- 参数: region','- 登录: 模拟会话']:[]),'### 响应字段',...fieldLines].join('\n'));
 const template=[heading,...sections].join('\n\n')+'\n';
-const lines=s=>s.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-function readSample(text){
- const rows=lines(text);
- if(rows[0]===heading)rows.shift();
- const ids=[];
- while(rows.length){
-   const id=catalog.findIndex(c=>rows[0]==='## '+c.title);
-   if(id<0 || ids.includes(id))return [];
-   for(const line of lines(sections[id]))if(rows.shift()!==line)return [];
-   ids.push(id);
- }
- return ids;
-}
 let cards=[],batch=[],mode=0,area=0,session=true,screen='plan',timer,source='';
 try{session=sessionStorage.getItem('md-demo-session')!=='off';area=Number(sessionStorage.getItem('md-demo-area'))||0;if(![1,2].includes(area))area=0}catch{}
 function saveProject(){
@@ -228,6 +253,197 @@ const options=(values,v)=>values.map((x,i)=>'<option value="'+i+'" '+(i===v?'sel
 const on=b=>b?'checked':'';
 const info=(text,kind='')=>'<p class="tip '+kind+'">'+text+'</p>';
 const toast=text=>{clearTimeout(timer);$('toast').textContent=text;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,2800)};
+
+// 本页只解析这一份固定的合成文档，不接收用户输入或上传文件。
+const demoMD=`# 目录条目状态
+| 地址 | 本机合成 |
+|---|---|
+| 接口地址 | /catalog/check |
+| 请求方式 | HTTP/GET |
+| 是否登录 | 是 |
+| 入参示例 | url?item=demo |
+| 响应参数 | 参数名称 | 参数类型 | 参数说明 |
+| status | String | 401=未登录 |
+| data | object | 条目 |
+| --visibility | integer | 可见性：0=隐藏，1=展示 |
+| --starred | int | 收藏状态：0=未收藏，1=已收藏 |
+| --title | String | 标题 |
+| --stock | int | 库存 |
+| --price | number | 价格 |
+| --city | String | 城市 |
+| --name | String | 名称 |
+| 响应示例 | {"status":"1","data":{"visibility":1,"starred":0,"stock":2,"title":"示例","price":10,"city":"合成","name":"测试"}} |`;
+const sourceView=()=>'<pre class="source">'+demoMD.split('\n').map((line,i)=>String(i+1).padStart(2,'0')+'  '+line).join('\n')+'</pre>';
+function deriveStates(){
+ const points=[];
+ let example;
+ demoMD.split('\n').forEach((row,i)=>{
+  const [,key,type,description]=row.split('|').map(x=>x.trim());
+  if(key==='响应示例'){example={role:'success',path:'status',value:JSON.parse(type).status,name:'登录成功',line:i+1};return}
+  if(!description)return;
+  for(const [,v,name] of description.matchAll(/(\d+)=([^，]+)/g)){
+   const status=key==='status';
+   points.push({role:status?'anonymous':'enum',path:status?key:'data.'+key.slice(2),value:type==='String'?v:Number(v),name,line:i+1});
+  }
+ });
+ points.splice(1,0,example);
+ return points.map((p,i)=>({...p,id:i+1}));
+}
+const states=deriveStates(),success=states.find(p=>p.role==='success');
+const people=[
+ {id:'A',tags:{'data.visibility':0,'data.starred':0},label:'隐藏 · 未收藏'},
+ {id:'B',tags:{'data.visibility':1,'data.starred':0},label:'展示 · 未收藏'},
+ {id:'C',tags:{'data.visibility':1,'data.starred':1},label:'展示 · 已收藏'}
+];
+// 模拟响应与事先声明的标签独立，业务结果始终由实际比较得出。
+const fixtures={
+ '匿名':{status:'401'},
+ A:{status:'1',data:{visibility:0,starred:0}},
+ B:{status:'1',data:{visibility:1,starred:0}},
+ C:{status:'1',data:{visibility:1,starred:1}}
+};
+const responses=['正常响应','C 收藏状态错误','C 登录失效'];
+const selected=new Set(['A','B']);
+let stateMode=true,started=false,anonOK=false,successOK=false,statePreset=0,rounds=[];
+function pair(point){
+ const anonymous=point.role==='anonymous';
+ const match=people.find(x=>selected.has(x.id)&&(point.role!=='enum'||x.tags[point.path]===point.value));
+ const actor=anonymous?'匿名':match?.id;
+ const missing=[];
+ if(anonymous&&!anonOK)missing.push('待确认匿名');
+ if(!anonymous&&!successOK)missing.push('待确认成功示例');
+ if(!actor)missing.push(point.role==='enum'?'缺少「'+point.name+'」身份':'缺少已登录身份');
+ return {...point,actor,reason:missing.join(' · ')};
+}
+function stateChange(t){
+ if(t.id==='confirmExample')successOK=t.checked;
+ else if(t.id==='confirmAnonymous')anonOK=t.checked;
+ else if(t.id==='statePreset')statePreset=Number(t.value);
+ else if(t.dataset.actor)t.checked?selected.add(t.dataset.actor):selected.delete(t.dataset.actor);
+ else return;
+ rounds=[];render();
+}
+const expectation=p=>'<code>'+p.path+' = '+JSON.stringify(p.value)+'</code>';
+function caption(p){
+ const origin=p.role==='success'?(successOK?'示例已确认':'示例待确认'):'文档明确';
+ return '<div class="row tight"><span class="stateNumber">#0'+p.id+'</span><h3>'+p.name+'</h3><small>'+origin+' · 第 '+p.line+' 行</small></div>';
+}
+function pointCard(p){
+ return '<article class="card case"><div class="row space tight">'+caption(p)+
+ tag(p.reason?'未就绪':'已就绪',p.reason?'warn':'')+'</div><div class="row space tight">'+expectation(p)+
+ '<small>'+(p.actor==='匿名'?'匿名 · 无凭据':p.actor?'配对身份 '+p.actor:'未配对')+'</small></div>'+
+ (p.reason?'<p class="warn small">'+p.reason+'</p>':'')+'</article>';
+}
+function statePlan(){
+ const rows=states.map(pair),eligible=rows.filter(p=>!p.reason);
+ const n=eligible.length,missing=rows.length-n,requests=new Set(eligible.map(x=>x.actor)).size;
+ return '<div class="title row space"><div><h1>目录条目状态</h1><p>catalog.md · 合成文档 · 5 项文档明确，1 项来自成功示例</p></div>'+
+ '<button data-do="preview">核对原文行号</button></div>'+
+ '<div class="grid stateGrid"><section class="stack" id="stateList">'+
+ '<div class="row space tight"><h2>自动生成 6 个检查点</h2><small>同一身份合并模拟</small></div>'+
+ rows.map(pointCard).join('')+
+ '<p class="small">按 A → B → C 顺序选第一个符合条件的身份。只检查列出的状态，不穷举组合，不检查其他字段。</p></section>'+
+ '<aside class="card stack stateSetup"><h2>确认测试条件</h2>'+
+ '<p><code>GET /catalog/check?item=demo</code><br>合成规则：HTTP 预期均为 200，与业务码分开。</p>'+
+ '<label class="check"><input id="confirmAnonymous" type="checkbox" '+on(anonOK)+'>确认匿名不带凭据，业务码为 "401"</label>'+
+ '<label class="check"><input id="confirmExample" type="checkbox" '+on(successOK)+'>确认示例 status = "'+success.value+'" 是所有已登录身份的成功条件</label>'+
+ '<div class="stack people divider"><h3>可用的合成身份</h3><p>标签是事先已知的数据，不从响应猜测。</p>'+
+ people.map(a=>'<label class="check"><input id="actor'+a.id+'" type="checkbox" data-actor="'+a.id+'" '+on(selected.has(a.id))+'>身份 '+a.id+'<small>'+a.label+'</small></label>').join('')+'</div>'+
+ '<label>模拟响应<select id="statePreset">'+options(responses,statePreset)+'</select></label>'+
+ (statePreset&&!selected.has('C')?info('当前没有选择 C，异常预设不会影响 A、B 或匿名。','warn'):'')+
+ '<div class="divider" aria-live="polite"><b>就绪 '+n+'/6 · '+requests+' 次模拟请求</b>'+
+ '<p>'+(missing?(selected.has('C')?'':'缺少 C，已收藏未测。')+'还有 '+missing+' 项未就绪，默认不执行整组。':'同一请求可检查多个状态。可切换异常预设体验复测。')+'</p></div>'+
+ '<button class="primary" data-do="stateRun" id="stateRun" '+(missing?'disabled':'')+'>模拟全部 6 项 →</button>'+
+ (missing&&n?'<button data-do="statePartial" id="statePartial">仅模拟就绪 '+n+' 项，另 '+missing+' 项未测</button>':'')+
+ '<small>仅在浏览器内模拟，不请求业务接口。改动条件或重新整组模拟后，旧报告失效。</small></aside></div>';
+}
+
+function synthetic(actor,preset){
+ if(actor==='C'&&preset===1)return {status:'1',data:{visibility:1,starred:0}};
+ if(actor==='C'&&preset===2)return {status:'401'};
+ return fixtures[actor];
+}
+const verdicts={pass:'模拟通过',fail:'模拟失败',blocked:'前置未满足'};
+function simulate(partial,retryId){
+ const plan=states.map(pair);
+ if(retryId){
+  const last=latest(retryId);
+  if(!last||last.state==='pass')return;
+ }
+ const ready=plan.filter(p=>!p.reason&&(!retryId||p.id===retryId));
+ if(!ready.length||(!retryId&&!partial&&ready.length!==plan.length))return;
+ if(!retryId)rounds=[];
+ const number=rounds.length+1,preset=retryId?0:statePreset;
+ const requests=new Map();
+ const entries=ready.map(p=>{
+  if(!requests.has(p.actor))requests.set(p.actor,{index:requests.size+1,http:200,body:synthetic(p.actor,preset)});
+  const {index,http,body}=requests.get(p.actor);
+  const blocked=http!==200||(p.role==='enum'&&body.status!==success.value);
+  const actual=blocked?undefined:p.path.split('.').reduce((obj,k)=>obj?.[k],body);
+  const state=blocked?'blocked':actual===p.value?'pass':'fail';
+  return {...p,number,state,index,http,actual,status:body.status};
+ });
+ rounds.push({number,preset,requests:requests.size,entries});
+ render('report',true);
+}
+function latest(id){
+ for(let i=rounds.length-1;i>=0;i--){
+  const item=rounds[i].entries.find(p=>p.id===id);
+  if(item)return item;
+ }
+}
+const countState=(rows,s)=>rows.filter(p=>p.state===s).length;
+function totals(){
+ const batch=rounds.at(-1);
+ const coverage=states.map(p=>latest(p.id)).filter(Boolean);
+ const tested=rows=>rows.filter(p=>p.state!=='blocked').length;
+ return {batch,coverage,checked:tested(batch.entries),covered:tested(coverage)};
+}
+function currentSummary(){
+ const {batch,checked}=totals(),rows=batch.entries;
+ return '第 '+batch.number+' 轮 · '+responses[batch.preset]+' · '+batch.requests+' 次模拟请求 · 本轮业务已测 '+checked+'/6';
+}
+function cumulativeSummary(){
+ const {covered,coverage}=totals();
+ return '累计已测 '+covered+'/6 · 模拟通过 '+countState(coverage,'pass')+' · 失败 '+countState(coverage,'fail')+' · 前置阻断 '+countState(coverage,'blocked');
+}
+function detail(r){
+ const actual=r.state==='blocked'?'前置未满足，未比较业务值':'实际 '+JSON.stringify(r.actual);
+ return '第 '+r.number+' 轮 · 模拟请求 #'+r.index+' · HTTP '+r.http+' · status '+JSON.stringify(r.status)+' · '+actual;
+}
+function resultCard(p){
+ const prior=rounds.slice(0,-1).map(b=>b.entries.find(x=>x.id===p.id)).filter(Boolean);
+ const current=rounds.at(-1).entries.find(x=>x.id===p.id);
+ const result=current||prior.at(-1);
+ const badge=current?tag(verdicts[current.state],colors[current.state]):tag('本轮未运行','off');
+ return '<article class="card case"><div class="row space tight">'+caption(p)+badge+'</div>'+
+ '<div class="row space"><div>期望 '+expectation(p)+'</div><small>'+(p.actor==='匿名'?'匿名 · 无凭据':p.actor?'身份 '+p.actor:'未配对')+'</small></div>'+
+ (current?'<p class="'+(current.state==='pass'?'muted':colors[current.state])+'">'+detail(current)+'</p>':
+ '<p>'+(p.reason||'此次只复测选中的一项')+'</p>')+
+ (prior.length?'<details class="stateHistory"><summary>历史 · 第 '+prior.at(-1).number+' 轮'+verdicts[prior.at(-1).state]+'，不计入本轮</summary>'+
+ prior.map(r=>'<p>'+detail(r)+' · '+verdicts[r.state]+'</p>').join('')+'</details>':'')+
+ (result&&result.state!=='pass'?'<div><button data-do="stateRetry" data-id="'+p.id+'">模拟修复并只复测 #0'+p.id+'</button>'+
+ '<p class="small">仅切换为正常响应，不改预期，不代表业务已修复。</p></div>':'')+'</article>';
+}
+function stateReport(){
+ const {batch}=totals(),rows=batch.entries;
+ const stats=[['模拟通过',countState(rows,'pass'),'ok'],['模拟失败',countState(rows,'fail'),'fail'],['前置阻断',countState(rows,'blocked'),'warn'],['本轮未运行',states.length-rows.length,'muted']];
+ return '<div class="title row space"><div><h1>状态模拟报告</h1><p>'+currentSummary()+'</p></div><button data-do="plan">← 返回计划</button></div>'+
+ '<div class="stats stateStats">'+stats.map(([k,n,c])=>'<div class="card"><small>'+k+'</small><b class="'+c+'">'+n+'</b></div>').join('')+'</div>'+
+ '<div class="grid"><section class="stack" id="stateList">'+
+ info(cumulativeSummary()+'。累计按本方案各项最近一次结果统计，未运行的历史记录不计作本轮通过。')+
+ states.map(pair).map(resultCard).join('')+'</section>'+
+ '<aside class="card stack"><h2>怎么看这份报告</h2><p>合成规则：HTTP 预期 200。匿名业务码应为 "401"；登录身份必须先满足 status = "1"，才比较可见性或收藏状态。</p>'+
+ '<p>已测不等于通过。前置阻断不算业务已测，未配对的检查也不计入通过。</p>'+
+ info('纯本地模拟，不请求真实接口，不采集真实凭据、截图或录像。')+
+ '<button data-do="plan">调整身份或模拟响应</button><button class="primary" data-do="feedback">复制反馈模板</button></aside></div>';
+}
+function stateFeedback(){
+ if(!rounds.length)return started?'状态自动化 · 核对合成示例':'状态自动化 · 导入合成示例';
+ const {batch}=totals();
+ return currentSummary()+'\n本轮：'+batch.entries.map(p=>'#'+p.id+' '+verdicts[p.state]).join('、')+'\n'+cumulativeSummary();
+}
+
 function newPlan(ids,from){
  if(cards.length&&!confirm('替换本次计划及模拟报告？项目设置将保留。'))return;
  cards=ids.map(id=>({id,checks:[...fields],selected:true,business:false}));
@@ -253,7 +469,7 @@ function plan(){
  const count=cards.filter(ready).length,sel=cards.filter(c=>c.selected).length,miss=sel-count;
  const needsArea=cards.some(c=>c.id===1&&c.selected);
  return '<div class="title row space"><div><h1>核对测试计划</h1><p>订单中心 · '+source+' · 已识别 '+cards.length+' 个接口</p></div>'+
- '<div class="row tight"><button data-do="sample">使用内置示例</button><button data-do="upload">本地导入 .md</button></div></div>'+
+ '<div class="row tight"><button data-do="sample">使用内置示例</button><button data-do="download">下载合成样例</button></div></div>'+
  '<div class="grid"><section class="stack"><div class="row space"><h2>接口卡片</h2><label class="check"><input type="checkbox" id="all" '+on(sel===cards.length)+'>全选（'+sel+'/'+cards.length+'）</label></div>'+
  cards.map(card).join('')+info('建议只检查字段类型。类型相符不代表业务值正确，未定位字段不会参与判定。')+
  '</section><aside class="card stack"><div class="row space"><h2>集中补项</h2><button class="quiet" data-do="project">项目设置 →</button></div>'+
@@ -302,12 +518,15 @@ function report(){
  '<button data-do="plan">调整检查和预设</button><button class="primary" data-do="feedback">复制反馈模板</button></aside></div>';
 }
 function render(next='plan',top=false){
+ $('goStates').setAttribute('aria-pressed',String(stateMode));
+ $('goFields').setAttribute('aria-pressed',String(!stateMode));
+ const reportAvailable=stateMode?rounds.length:batch.length;
  const focus=document.activeElement;
  const open=[...document.querySelectorAll('#view details[open][id]')].map(x=>x.id);
- screen=next==='report'&&batch.length?'report':'plan';
+ screen=next==='report'&&reportAvailable?'report':'plan';
  for(const key of ['plan','report'])$(key+'Tab').toggleAttribute('aria-current',screen===key);
- $('reportTab').disabled=!batch.length;
- $('view').innerHTML=screen==='plan'?plan():report();
+ $('reportTab').disabled=!reportAvailable;
+ $('view').innerHTML=stateMode?(screen==='plan'?(started?statePlan():$('welcome').innerHTML):stateReport()):(screen==='plan'?plan():report());
  if($('all'))$('all').indeterminate=cards.some(c=>c.selected)&&!cards.every(c=>c.selected);
  if(!top){
   for(const id of open)if($(id))$(id).open=true;
@@ -328,30 +547,15 @@ function project(){
  '<p>修改设置后原报告失效，需重新模拟。</p><button class="primary" data-do="save">保存设置</button>',true);
 }
 function feedback(){
- const summary=batch.length?'模拟报告：'+batch.map(c=>catalog[c.id].title+' '+labels[c.state]+(c.state==='structure'?'（未验证业务值）':'')+(c.history.length?'（模拟复测）':'')).join('；'):'当前步骤：'+(cards.length?'核对计划':'导入样例');
+ const summary=stateMode?stateFeedback():batch.length?'模拟报告：'+batch.map(c=>catalog[c.id].title+' '+labels[c.state]+(c.state==='structure'?'（未验证业务值）':'')+(c.history.length?'（模拟复测）':'')).join('；'):'当前步骤：'+(cards.length?'核对计划':'导入样例');
  modal('给同事反馈','<p>复制后粘贴到团队聊天。页面不会自动发送反馈。</p>'+
- '<textarea id="feedbackText" rows="8" readonly aria-label="反馈模板">接口测试工作台 v0.3 · 交互原型\n'+summary+'\n我想测试：___\n卡在第 ___ 步\n原本以为 ___，实际看到 ___\n最想改：___\n请勿附真实接口、凭据或公司资料。</textarea>'+
+ '<textarea id="feedbackText" rows="8" readonly aria-label="反馈模板">接口测试工作台 v0.4 · 交互原型\n'+summary+'\n我想测试：___\n卡在第 ___ 步\n原本以为 ___，实际看到 ___\n最想改：___\n请勿附真实接口、凭据或公司资料。</textarea>'+
  '<button class="primary" data-do="copy">复制模板</button><p id="copied" role="status"></p>');
 }
-function upload(){
- modal('仅导入合成样例','<p>先下载样例，可保留其中一个或两个完整接口段落，也可调整段落顺序。仅识别这份模板，不支持真实业务文档。</p>'+
- info('文件只在浏览器内读取，请勿选择公司资料、真实接口文档或凭据。','warn')+
- '<button data-do="download">下载样例文档</button><button class="primary" data-do="choose">选择样例 .md 文件</button><p id="fileError" class="fail" role="alert"></p>');
-}
-$('file').onchange=async e=>{
- const f=e.target.files[0];e.target.value='';if(!f)return;
- const msg=$('fileError');
- try{
-  if(!/\.md$/i.test(f.name)||f.size>32768)throw Error();
-  const ids=readSample(await f.text());
-  if(!ids.length)throw Error();
-  if(!msg?.isConnected||!$('panel').open)return;
-  $('panel').close();newPlan(ids,'本地样例');
- }catch{if(msg)msg.textContent='未识别。请选择本站提供的 .md 样例，保留至少一节完整内容，文件不超过 32 KB。原计划未变。'}
-};
 document.addEventListener('change',e=>{
  const t=e.target,d=t.dataset;
  if(!t.closest('#view'))return;
+ if(stateMode){stateChange(t);return}
  if(t.id==='all')cards.forEach(c=>c.selected=t.checked);
  else if(t.id==='area'){area=Number(t.value);saveProject()}
  else if(t.id==='preset')mode=Number(t.value);
@@ -366,6 +570,12 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button[data-do]');if(!b)return;
  switch(b.dataset.do){
+ case 'states':stateMode=true;started=true;render('plan',true);break;
+ case 'fields':stateMode=false;if(!cards.length)newPlan([0,1],'内置示例');else render('plan',true);break;
+ case 'preview':modal('合成示例 · catalog.md',sourceView());break;
+ case 'stateRun':simulate(false);break;
+ case 'statePartial':simulate(true);break;
+ case 'stateRetry':simulate(false,Number(b.dataset.id));break;
  case 'sample':newPlan([0,1],'内置示例');break;
  case 'plan':case 'report':render(b.dataset.do,true);break;
  case 'project':project();break;
@@ -383,8 +593,6 @@ document.addEventListener('click',async e=>{
   try{await navigator.clipboard.writeText(field.value);status.textContent='已复制，粘贴到团队聊天即可。'}
   catch{status.textContent='模板已选中，请手动复制。'}break;
  }
- case 'upload':upload();break;
- case 'choose':$('file').click();break;
  case 'download':{
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([template],{type:'text/markdown;charset=utf-8'}));
   a.download='demo-orders.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);break;

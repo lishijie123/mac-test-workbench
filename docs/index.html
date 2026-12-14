@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>接口测试工作台 · v0.3 交互原型</title>
+<style>
+:root{--ink:#202137;--muted:#63677d;--line:#e0e2ec;--main:#5946d8;--tint:#f0efff;--green:#087459;--amber:#955006;--red:#b63051}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7fb;color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+h1,h2,h3,p,pre{margin:0}
+h1{font-size:31px;letter-spacing:-.9px;line-height:1.35}
+h2{font-size:19px}h3{font-size:16px}p,small,.muted{color:var(--muted)}
+p{font-size:14px}small,.small{font-size:13px}
+button,select,textarea{font:inherit;color:inherit}
+button,select{cursor:pointer;padding:9px 15px;border:1px solid var(--line);border-radius:10px;background:white;font-size:14px;font-weight:550;line-height:22px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button:hover:not(:disabled),select:hover{border-color:#9285ee;color:#4636b7}
+button:disabled{cursor:not-allowed;opacity:.53}
+button.primary{background:var(--main);color:white;border-color:transparent;box-shadow:0 3px 7px #3d36851c}
+button.primary:hover:not(:disabled){background:#4532be;color:white}
+button.quiet{background:transparent;border:0;padding:7px 3px;color:var(--main)}
+button.thin{font-size:13px;padding:5px 11px}
+button:focus-visible,summary:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #977dfa;outline-offset:3px}
+input[type=checkbox]{margin:0;accent-color:var(--main);width:17px;height:17px;flex-shrink:0;cursor:pointer}
+select,textarea{width:100%;font-weight:400}
+textarea{resize:vertical;border:1px solid var(--line);border-radius:12px;padding:14px;font-size:14px}
+svg{display:block;flex-shrink:0}
+code,pre{font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;padding:14px;background:#f5f6fa;border-radius:10px}
+[hidden]{display:none!important}
+.wrap{max-width:1176px;margin:auto;padding:0 32px}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.space{justify-content:space-between}.tight{gap:7px}.stack{display:grid;gap:14px;min-width:0}.mt{margin-top:15px}
+header{background:#fff;border-bottom:1px solid var(--line)}
+header>.wrap{min-height:70px}
+.brand{font-size:18px;font-weight:750;letter-spacing:-.35px}
+.mark{height:35px;width:35px;display:grid;place-items:center;color:#fff;background:var(--main);border-radius:10px;box-shadow:inset 1px 1px 1px #ffffff40}
+.tag{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;font-weight:600;line-height:21px;border-radius:7px;padding:2px 8px;color:var(--main);background:var(--tint)}
+.tag.ok{color:var(--green);background:#e2f7ef}.tag.warn{color:var(--amber);background:#fff2d7}.tag.fail{color:var(--red);background:#ffedf2}.tag.off{color:var(--muted);background:#ebedf3}
+.nav{margin:22px 0 24px}
+.nav button{font-size:15px;color:var(--muted);padding:9px 1px 10px;background:none;border:0;border-bottom:3px solid transparent;border-radius:0}
+.nav button[aria-current]{color:var(--main);border-bottom-color:var(--main)}
+.nav .tabs{gap:26px}
+.notice{font-size:13px;color:#5c5079}
+.card{background:white;border:1px solid var(--line);border-radius:17px;box-shadow:0 3px 6px #25294203;min-width:0;padding:22px}
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);align-items:center;gap:22px;padding:45px 48px;background:linear-gradient(112deg,#fff 29%,#eeebff 100%);border-color:#dedcf2}
+.hero h1{font-size:clamp(29px,3vw,42px);margin:14px 0 12px}
+.hero p{max-width:445px;font-size:16px}
+.hero .row{margin:26px 0 10px}
+.hero button:not(.quiet){padding:12px 19px;font-size:15px}
+.art{width:100%;max-width:405px;margin:auto}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:22px 0}
+.flow span{background:var(--tint);color:var(--main);height:38px;width:38px;border-radius:11px;display:grid;place-items:center;margin-bottom:14px}
+.flow p{margin-top:6px}
+footer{padding:22px 0 30px;color:var(--muted);font-size:13px;border-top:1px solid var(--line);margin-top:30px}
+.title{margin:3px 0 21px;gap:18px}
+.title p{margin-top:5px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:20px;align-items:start}
+aside{position:sticky;top:14px}
+aside label{display:grid;gap:6px;font-size:14px;font-weight:600}
+aside p,aside small{font-size:13px}
+.check{display:flex;align-items:center;gap:9px;cursor:pointer}
+.divider{border-top:1px solid var(--line);padding-top:15px}
+.case{display:grid;gap:12px}.case .check{font-weight:650}
+.case.unselected{background:#fcfcfd}
+.case code{font-size:14px}.path{color:#494d67}
+summary{cursor:pointer;font-size:14px;color:var(--main);font-weight:550}
+details[open]>summary{margin-bottom:12px}
+.fields{border:1px solid var(--line);border-radius:11px;padding:3px 13px}
+.field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;font-size:13px}
+.field+.field{border-top:1px solid #f0f0f5}
+.field .check{font-weight:450}
+.tip{border-radius:10px;background:#f4f3ff;color:#564b84;padding:10px 12px;font-size:13px}
+.tip.warn{color:#825016;background:#fff5e3}
+.tip.err{color:var(--red);background:#fff0f3}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:22px}
+.stats .card{padding:15px 20px}
+.stats b{font-size:26px;display:block}
+.ok{color:var(--green)}.warn{color:var(--amber)}.fail{color:var(--red)}
+dialog{padding:0;color:inherit;border:0;box-shadow:0 15px 70px #27234a27}
+dialog::backdrop{background:#201b3f55}
+dialog.drawer{margin:0 0 0 auto;width:min(420px,100%);height:100%;max-height:100%;max-width:100%;padding:24px}
+dialog.modal{width:min(495px,94%);border-radius:18px;padding:24px}
+dialog h2{font-size:20px}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);border-radius:12px;padding:10px 16px;background:#272636;color:white;max-width:93vw;box-shadow:0 4px 20px #0002;z-index:10}
+@media(max-width:940px){
+ .wrap{padding:0 20px}.hero{padding:30px;grid-template-columns:minmax(0,1.3fr) minmax(230px,.7fr)}
+ .grid{grid-template-columns:minmax(0,1fr) 292px;gap:14px}.card:not(.hero){padding:17px}
+}
+@media(max-width:760px){
+ body{font-size:14px}.wrap{padding:0 15px}h1{font-size:25px}
+ header>.wrap{min-height:60px;gap:6px}.brand{font-size:16px;gap:7px}.mark{width:31px;height:31px}
+ header button{font-size:13px;padding:6px 10px}header .row{gap:6px}
+ .nav{gap:10px;margin:13px 0 18px}.nav .tabs{gap:20px}.nav button{font-size:14px;padding-bottom:6px}
+ .notice{width:100%;font-size:12px}.hero{grid-template-columns:1fr;padding:22px;gap:12px}
+ .hero h1{font-size:27px;margin:10px 0}.hero p{font-size:14px}
+ .hero button:not(.quiet){font-size:14px;padding:10px 13px}.hero .row{gap:8px;margin:18px 0 9px}
+ .art{max-width:230px}.flow,.grid{grid-template-columns:1fr}
+ .flow{gap:10px;margin-top:14px}.flow .card{display:grid;grid-template-columns:40px 1fr;column-gap:12px}.flow span{grid-row:1/3;margin:0}.flow p{margin-top:3px;font-size:13px}
+ .stats{grid-template-columns:repeat(2,1fr);gap:9px}.stats .card{display:flex;align-items:center;justify-content:space-between;padding:11px 14px}.stats b{font-size:21px}.stats .card:last-child{grid-column:1/-1}
+ aside{position:static}.title{margin-bottom:16px;gap:12px}.title p{font-size:13px}
+ .case .check{font-size:14px}.field .check,.field code{font-size:12px}.case .path code{font-size:13px}
+ .small,small{font-size:12px}.card{border-radius:14px}footer{margin-top:16px}footer button{font-size:13px}
+}
+@media(max-width:370px){.brand{font-size:15px}header button{padding:5px 7px}.hero{padding:16px}.hero h1{font-size:24px}.hero button:not(.quiet){padding:9px}.hero .row{gap:5px}.art{max-width:190px}}
+</style>
+</head>
+<body>
+<header><div class="wrap row space">
+<div class="brand row"><span class="mark"><svg width="25" height="25" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><path d="M8 4H5v18h3m10-18h3v18h-3M8 13l3.6 3.5L18 10"/></svg></span>接口测试工作台</div>
+<div class="row"><button data-do="project">项目设置</button><button data-do="feedback">反馈</button></div>
+</div></header>
+<main class="wrap">
+<nav class="nav row space" aria-label="工作流程">
+<div class="row tabs"><button id="planTab" data-do="plan">01　测试计划</button><button id="reportTab" data-do="report" disabled>02　模拟报告</button></div>
+<span class="notice row tight"><svg width="15" height="16" viewBox="0 0 16 17" fill="none" stroke="#7362c4" stroke-width="1.5"><path d="M8 1 2 3v5c0 4 6 8 6 8s6-4 6-8V3Z"/><path d="m5 8 2 2 4-4"/></svg>v0.3 交互原型｜只模拟，不请求业务接口</span>
+</nav>
+<div id="view"></div>
+<footer class="row space"><span>仅供流程评审 · 不接入真实服务，不采集截图或录像。</span><button class="quiet" data-do="feedback">复制反馈模板 →</button></footer>
+</main>
+<input id="file" type="file" accept=".md,text/markdown" hidden>
+<dialog id="panel" aria-labelledby="panelTitle"></dialog>
+<div role="status" id="toast" hidden></div>
+<template id="welcome">
+<section class="card hero">
+<div><span class="tag">DEMO　/　订单中心</span>
+<h1>从一份文档开始测试</h1>
+<p>导入 Markdown，核对字段和缺少的参数。切换模拟响应，看看哪些检查能发现问题。</p>
+<div class="row">
+<button class="primary" data-do="sample">使用内置示例　→</button>
+<button data-do="upload">本地导入 .md</button>
+</div>
+<small>仅支持本页的合成样例。请勿导入公司资料或真实凭据。</small><br>
+<button class="quiet" data-do="download">↓ 下载样例文档</button>
+</div>
+<svg class="art" viewBox="0 0 400 280" aria-hidden="true" fill="none">
+<defs><linearGradient id="fileBg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8a7afd"/><stop offset="1" stop-color="#4734c0"/></linearGradient><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.4" fill="#cecaef"/></pattern></defs>
+<rect x="26" y="25" width="355" height="228" rx="80" fill="url(#dots)"/>
+<ellipse cx="207" cy="150" rx="154" ry="104" transform="rotate(-18 207 150)" fill="#e6e2ff"/>
+<g transform="rotate(-10 160 140)">
+<rect x="68" y="51" width="152" height="193" rx="19" fill="#b4aaf4"/>
+<rect x="68" y="43" width="152" height="193" rx="19" fill="url(#fileBg)"/>
+<path d="M95 78h71m-71 52h94m-94 18h61m-61 18h84" stroke="#c9c2ff" stroke-width="7" stroke-linecap="round"/>
+<text x="92" y="112" font-size="26" font-weight="bold" fill="white" font-family="monospace">.md</text>
+<path d="M95 196h56" stroke="#cdc7ff" stroke-width="7" stroke-linecap="round"/>
+</g>
+<g transform="rotate(7 272 148)">
+<rect x="179" y="85" width="178" height="146" rx="18" fill="#d0caee"/>
+<rect x="179" y="78" width="178" height="146" rx="18" fill="white" stroke="#d8d4f0"/>
+<path d="M203 105h80" stroke="#40386c" stroke-width="9" stroke-linecap="round"/>
+<path d="M232 137h93m-93 28h66m-66 28h82" stroke="#d9daef" stroke-width="7" stroke-linecap="round"/>
+<g fill="#e7f9ec"><circle cx="208" cy="137" r="11"/><circle cx="208" cy="165" r="11"/></g>
+<path d="m203 137 4 4 6-8m-10 32 4 4 6-8" stroke="#00936e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="208" cy="193" r="11" fill="#ffeacb"/><path d="M208 188v5m0 4v1" stroke="#c97921" stroke-width="3" stroke-linecap="round"/>
+</g>
+<path d="M309 18q5 19 23 22-18 4-23 22-5-18-23-22 18-3 23-22" fill="#ffbf62"/>
+<path d="M32 124q3 11 14 14-11 3-14 14-3-11-14-14 11-3 14-14" fill="#907eee"/>
+<circle cx="246" cy="44" r="6" fill="#967eeb"/>
+</svg>
+</section>
+<section class="flow">
+<article class="card"><span>01</span><h3>文档变成接口卡片</h3><p>试读两条示例接口，查看字段匹配和未定位项。</p></article>
+<article class="card"><span>02</span><h3>集中补齐缺项</h3><p>共享项目设置，只补缺少的地区。也可以先测就绪项。</p></article>
+<article class="card"><span>03</span><h3>查看差异，单项复测</h3><p>模拟金额类型异常，核对期望与实际，保留上次结果。</p></article>
+</section>
+</template>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const catalog=[
+ {title:'订单概览',path:'/demo/orders',region:false},
+ {title:'区域订单',path:'/demo/region-orders',region:true}
+];
+const types={'code':'number','data.id':'string','data.status':'string','data.amount':'number','data.currency':'string','data.paid':'boolean','data.count':'number','data.tags':'array'};
+const fields=Object.keys(types);
+const presets=['正常响应','金额变为文本','业务码变为 409'];
+const regions=['请选择地区','华北','华东'];
+const labels={structure:'仅结构通过',pass:'业务值通过',fail:'模拟失败',blocked:'已阻断',skip:'未选择'};
+const colors={structure:'',pass:'ok',fail:'fail',blocked:'warn',skip:'off'};
+const heading='# 订单中心 · 合成体验文档';
+const fieldLines=[...fields.map(k=>'- '+k.split('.').pop()+': '+types[k]),'- name: string'];
+const sections=catalog.map(c=>['## '+c.title,'GET '+c.path,...(c.region?['- 参数: region','- 登录: 模拟会话']:[]),'### 响应字段',...fieldLines].join('\n'));
+const template=[heading,...sections].join('\n\n')+'\n';
+const lines=s=>s.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+function readSample(text){
+ const rows=lines(text);
+ if(rows[0]===heading)rows.shift();
+ const ids=[];
+ while(rows.length){
+   const id=catalog.findIndex(c=>rows[0]==='## '+c.title);
+   if(id<0 || ids.includes(id))return [];
+   for(const line of lines(sections[id]))if(rows.shift()!==line)return [];
+   ids.push(id);
+ }
+ return ids;
+}
+let cards=[],batch=[],mode=0,area=0,session=true,screen='plan',timer,source='';
+try{session=sessionStorage.getItem('md-demo-session')!=='off';area=Number(sessionStorage.getItem('md-demo-area'))||0;if(![1,2].includes(area))area=0}catch{}
+function saveProject(){
+ try{sessionStorage.setItem('md-demo-session',session?'on':'off');sessionStorage.setItem('md-demo-area',String(area))}catch{}
+}
+function mock(id,preset,zone){
+ const name=id?'地区':'总店';
+ return {code:preset===2?409:0,data:{id:id?'DEMO-2':'DEMO-1',status:'ready',amount:preset===1?'108.50':108.5,currency:'CNY',paid:true,count:id?2:4,tags:['示例',id?regions[zone]:'全部'],shop:{name},contact:{name:'演示员'}}};
+}
+function evaluate(c,preset,zone){
+ const response=mock(c.id,preset,zone);
+ const checks=c.checks.map(key=>{
+   const value=key.split('.').reduce((obj,k)=>obj?.[k],response);
+   const actual=Array.isArray(value)?'array':typeof value;
+   return {key,want:types[key],actual,ok:types[key]===actual};
+ });
+ if(c.business)checks.push({key:'code（业务值）',want:0,actual:response.code,ok:response.code===0});
+ return {checks,response,preset,state:checks.every(x=>x.ok)?(c.business?'pass':'structure'):'fail'};
+}
+function reason(c){
+ const needs=[];
+ if(c.id===1&&!session)needs.push('模拟登录');
+ if(c.id===1&&!area)needs.push('地区');
+ if(!c.checks.length&&!c.business)needs.push('至少一项检查');
+ return needs.length?'待补：'+needs.join('、'):'';
+}
+const ready=c=>c.selected&&!reason(c);
+const tag=(t,cls='')=>'<span class="tag '+cls+'">'+t+'</span>';
+const options=(values,v)=>values.map((x,i)=>'<option value="'+i+'" '+(i===v?'selected':'')+'>'+x+'</option>').join('');
+const on=b=>b?'checked':'';
+const info=(text,kind='')=>'<p class="tip '+kind+'">'+text+'</p>';
+const toast=text=>{clearTimeout(timer);$('toast').textContent=text;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,2800)};
+function newPlan(ids,from){
+ if(cards.length&&!confirm('替换本次计划及模拟报告？项目设置将保留。'))return;
+ cards=ids.map(id=>({id,checks:[...fields],selected:true,business:false}));
+ batch=[];mode=0;source=from;render('plan',true);
+}
+function card(c){
+ const item=catalog[c.id],need=reason(c);
+ return '<article class="card case '+(!c.selected?'unselected':'')+'">'+
+ '<div class="row space"><label class="check"><input type="checkbox" data-select="'+c.id+'" '+on(c.selected)+'>'+item.title+'</label>'+
+ (!c.selected?tag('未选择','off'):need?tag('待补充','warn'):tag('✓ 已就绪','ok'))+'</div>'+
+ '<div class="row tight path">'+tag('GET','ok')+'<code>'+item.path+'</code></div>'+
+ '<p>9 个字段 · 唯一定位 8 个 · 未定位 1 个</p>'+
+ (need&&c.selected?info(need,'warn'):'')+
+ '<details id="fields'+c.id+'"><summary>核对建议 · 已选 '+c.checks.length+' 项类型检查'+(c.business?' + 1 项业务值':'')+'</summary>'+
+ '<div class="fields">'+fields.map((k,i)=>'<div class="field"><label class="check"><input type="checkbox" data-field="'+c.id+'" value="'+i+'" '+on(c.checks.includes(k))+'><code>'+k+'</code></label><small>'+types[k]+'</small></div>').join('')+
+ '<div class="field"><code>name</code>'+tag('未定位 · 不测','warn')+'</div></div>'+
+ '<p class="mt">name 同时匹配 shop.name 和 contact.name，无法唯一定位，不计入通过项。</p>'+
+ '<label class="check mt"><input data-business="'+c.id+'" type="checkbox" '+on(c.business)+'>增加业务值检查：code = 0</label>'+
+ '<small>业务值需要单独确认，不会从示例自动推断。</small></details></article>';
+}
+function plan(){
+ if(!cards.length)return $('welcome').innerHTML;
+ const count=cards.filter(ready).length,sel=cards.filter(c=>c.selected).length,miss=sel-count;
+ const needsArea=cards.some(c=>c.id===1&&c.selected);
+ return '<div class="title row space"><div><h1>核对测试计划</h1><p>订单中心 · '+source+' · 已识别 '+cards.length+' 个接口</p></div>'+
+ '<div class="row tight"><button data-do="sample">使用内置示例</button><button data-do="upload">本地导入 .md</button></div></div>'+
+ '<div class="grid"><section class="stack"><div class="row space"><h2>接口卡片</h2><label class="check"><input type="checkbox" id="all" '+on(sel===cards.length)+'>全选（'+sel+'/'+cards.length+'）</label></div>'+
+ cards.map(card).join('')+info('建议只检查字段类型。类型相符不代表业务值正确，未定位字段不会参与判定。')+
+ '</section><aside class="card stack"><div class="row space"><h2>集中补项</h2><button class="quiet" data-do="project">项目设置 →</button></div>'+
+ '<p>合成测试环境 · '+(session?'模拟登录已启用':'未启用模拟登录')+'</p>'+
+ (needsArea?'<label>区域订单 · 地区<select id="area">'+options(regions,area)+'</select></label>':'')+
+ (needsArea&&!session?'<button data-do="enable">启用模拟登录</button>':'')+
+ '<label class="divider">模拟响应预设<select id="preset">'+options(presets,mode)+'</select></label>'+
+ '<details id="raw"><summary>查看预设响应</summary>'+cards.map(c=>'<p>'+catalog[c.id].title+'</p><pre>'+JSON.stringify(mock(c.id,mode,area),null,2)+'</pre>').join('')+'</details>'+
+ '<div class="divider"><b>已就绪 '+count+' 条 · 另 '+(cards.length-count)+' 条未测</b><p>'+(sel?miss+' 条缺项阻断，'+(cards.length-sel)+' 条未选择。':'请至少选择一条接口。')+'</p></div>'+
+ '<button class="primary" data-do="run" '+(!count?'disabled':'')+'>确认建议并模拟 '+count+' 条 →</button>'+
+ '<small>只模拟已就绪项。修改计划或再次模拟会替换当前报告。</small></aside></div>';
+}
+function run(){
+ if(!cards.some(ready))return;
+ batch=cards.map(c=>({...c,checks:[...c.checks],history:[],zone:area,
+  ...(ready(c)?evaluate(c,mode,area):{state:c.selected?'blocked':'skip',why:c.selected?reason(c):'未勾选此接口',checks:[]}),
+  paths:[...c.checks]}));
+ render('report',true);
+}
+function retry(id){
+ const row=batch.find(c=>c.id===id);
+ if(!row||row.state!=='fail')return;
+ row.history.push({preset:row.preset,checks:row.checks});
+ Object.assign(row,evaluate({id,checks:row.paths,business:row.business},0,row.zone));
+ render('report');toast('已用正常预设模拟复测，检查条件未改变');
+}
+const diff=x=>'<p class="'+(x.ok?'muted':'fail')+'">'+(x.ok?'✓ ':'× ')+'<code>'+x.key+'</code> · 期望 '+x.want+'，实际 '+x.actual+'</p>';
+function outcome(c){
+ const tested=['pass','structure','fail'].includes(c.state);
+ return '<article class="card case"><div class="row space"><h3>'+catalog[c.id].title+'</h3>'+tag(labels[c.state],colors[c.state])+'</div>'+
+ (!tested?'<p>未运行 · '+c.why+'。9 个字段均未测。</p>':
+ '<p>响应：'+presets[c.preset]+' · '+(c.id?regions[c.zone]+' · ':'')+'已测 '+new Set([...c.paths,...(c.business?['code']:[])]).size+'/9 个字段 · '+(c.business?'已检查 code 值':'未校验业务值')+'</p>'+
+ c.checks.filter(x=>!x.ok).map(diff).join('')+
+ (c.state==='fail'?'<div><button data-do="retry" data-id="'+c.id+'">模拟修复并复测此项</button><p class="small">仅换成正常预设，保留原检查条件，不代表业务已修复。</p></div>':'')+
+ c.history.map(h=>'<div class="tip warn">上次模拟失败 · '+presets[h.preset]+'（已复测）'+h.checks.filter(x=>!x.ok).map(diff).join('')+'</div>').join('')+
+ '<details><summary>检查明细与模拟响应（'+c.checks.filter(x=>x.ok).length+'/'+c.checks.length+' 项通过）</summary>'+
+ c.checks.map(diff).join('')+'<p>未测字段：'+[...fields.filter(k=>!c.paths.includes(k)&&!(c.business&&k==='code')),'name（未定位）'].join('、')+'</p>'+
+ '<pre class="mt">'+JSON.stringify(c.response,null,2)+'</pre></details>')+'</article>';
+}
+function report(){
+ return '<div class="title row space"><div><h1>模拟报告</h1><p>订单中心 · 合成测试环境 · 共 '+batch.length+' 条，含未运行项</p></div><button data-do="plan">← 返回计划</button></div>'+
+ '<div class="stats">'+Object.entries(labels).map(([k,v])=>'<div class="card"><small>'+v+'</small><b class="'+colors[k]+'">'+batch.filter(r=>r.state===k).length+'</b></div>').join('')+'</div>'+
+ '<div class="grid"><div class="stack">'+batch.map(outcome).join('')+'</div>'+
+ '<aside class="card stack"><h2>如何解读报告</h2>'+info('只比对本地合成数据。没有发出接口请求，也没有真实登录、截图或录像。')+
+ '<p>“业务值通过”只代表所选的 code 值符合预期。字段类型正确，不代表业务结果正确。缺项被阻断和未选择的接口均未运行。</p>'+
+ '<button data-do="plan">调整检查和预设</button><button class="primary" data-do="feedback">复制反馈模板</button></aside></div>';
+}
+function render(next='plan',top=false){
+ const focus=document.activeElement;
+ const open=[...document.querySelectorAll('#view details[open][id]')].map(x=>x.id);
+ screen=next==='report'&&batch.length?'report':'plan';
+ for(const key of ['plan','report'])$(key+'Tab').toggleAttribute('aria-current',screen===key);
+ $('reportTab').disabled=!batch.length;
+ $('view').innerHTML=screen==='plan'?plan():report();
+ if($('all'))$('all').indeterminate=cards.some(c=>c.selected)&&!cards.every(c=>c.selected);
+ if(!top){
+  for(const id of open)if($(id))$(id).open=true;
+  if(focus?.id)$(focus.id)?.focus({preventScroll:true});
+ }else window.scrollTo(0,0);
+}
+function modal(title,content,drawer=false){
+ const node=$('panel');
+ node.className=drawer?'drawer':'modal';
+ node.innerHTML='<div class="stack"><div class="row space"><h2 id="panelTitle">'+title+'</h2><button class="thin" data-do="close" aria-label="关闭">关闭</button></div>'+content+'</div>';
+ node.showModal();
+}
+function project(){
+ modal('项目设置','<h3 class="mt">订单中心</h3><p>只有一个合成项目。地区及模拟登录在本标签页复用；不保存文件内容、报告或凭据。</p>'+
+ '<div class="tip">环境：合成测试环境（固定）<br>不提供生产地址或真实登录。</div>'+
+ '<label class="check"><input type="checkbox" id="projectSession" '+on(session)+'>启用模拟登录</label><small>仅用于模拟区域订单的登录前置条件。</small>'+
+ '<label>默认地区<select id="projectArea">'+options(regions,area)+'</select></label>'+
+ '<p>修改设置后原报告失效，需重新模拟。</p><button class="primary" data-do="save">保存设置</button>',true);
+}
+function feedback(){
+ const summary=batch.length?'模拟报告：'+batch.map(c=>catalog[c.id].title+' '+labels[c.state]+(c.state==='structure'?'（未验证业务值）':'')+(c.history.length?'（模拟复测）':'')).join('；'):'当前步骤：'+(cards.length?'核对计划':'导入样例');
+ modal('给同事反馈','<p>复制后粘贴到团队聊天。页面不会自动发送反馈。</p>'+
+ '<textarea id="feedbackText" rows="8" readonly aria-label="反馈模板">接口测试工作台 v0.3 · 交互原型\n'+summary+'\n我想测试：___\n卡在第 ___ 步\n原本以为 ___，实际看到 ___\n最想改：___\n请勿附真实接口、凭据或公司资料。</textarea>'+
+ '<button class="primary" data-do="copy">复制模板</button><p id="copied" role="status"></p>');
+}
+function upload(){
+ modal('仅导入合成样例','<p>先下载样例，可保留其中一个或两个完整接口段落，也可调整段落顺序。仅识别这份模板，不支持真实业务文档。</p>'+
+ info('文件只在浏览器内读取，请勿选择公司资料、真实接口文档或凭据。','warn')+
+ '<button data-do="download">下载样例文档</button><button class="primary" data-do="choose">选择样例 .md 文件</button><p id="fileError" class="fail" role="alert"></p>');
+}
+$('file').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ const msg=$('fileError');
+ try{
+  if(!/\.md$/i.test(f.name)||f.size>32768)throw Error();
+  const ids=readSample(await f.text());
+  if(!ids.length)throw Error();
+  if(!msg?.isConnected||!$('panel').open)return;
+  $('panel').close();newPlan(ids,'本地样例');
+ }catch{if(msg)msg.textContent='未识别。请选择本站提供的 .md 样例，保留至少一节完整内容，文件不超过 32 KB。原计划未变。'}
+};
+document.addEventListener('change',e=>{
+ const t=e.target,d=t.dataset;
+ if(!t.closest('#view'))return;
+ if(t.id==='all')cards.forEach(c=>c.selected=t.checked);
+ else if(t.id==='area'){area=Number(t.value);saveProject()}
+ else if(t.id==='preset')mode=Number(t.value);
+ else if('select'in d)cards.find(c=>c.id===+d.select).selected=t.checked;
+ else if('business'in d)cards.find(c=>c.id===+d.business).business=t.checked;
+ else if('field'in d){
+  const c=cards.find(c=>c.id===+d.field),key=fields[Number(t.value)];
+  c.checks=t.checked?[...c.checks,key]:c.checks.filter(k=>k!==key);
+ }else return;
+ batch=[];render();
+});
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button[data-do]');if(!b)return;
+ switch(b.dataset.do){
+ case 'sample':newPlan([0,1],'内置示例');break;
+ case 'plan':case 'report':render(b.dataset.do,true);break;
+ case 'project':project();break;
+ case 'save':{
+  const next=$('projectSession').checked,zone=Number($('projectArea').value);
+  $('panel').close();
+  if(session!==next||area!==zone){session=next;area=zone;saveProject();batch=[];render()}
+  toast('项目设置已保存');break;
+ }
+ case 'enable':session=true;saveProject();batch=[];render();break;
+ case 'close':$('panel').close();break;
+ case 'feedback':feedback();break;
+ case 'copy':{
+  const field=$('feedbackText'),status=$('copied');field.select();
+  try{await navigator.clipboard.writeText(field.value);status.textContent='已复制，粘贴到团队聊天即可。'}
+  catch{status.textContent='模板已选中，请手动复制。'}break;
+ }
+ case 'upload':upload();break;
+ case 'choose':$('file').click();break;
+ case 'download':{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([template],{type:'text/markdown;charset=utf-8'}));
+  a.download='demo-orders.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);break;
+ }
+ case 'run':run();break;
+ case 'retry':retry(Number(b.dataset.id));break;
+ }
+});
+render();
+</script>
+</body>
+</html>

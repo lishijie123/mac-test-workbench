@@ -172,9 +172,12 @@ function makeCase(scene, option, needsExample) {
 
 // 预览不传 options。执行前只接收按原文顺序排列的确认项，所有规则均重读原文生成。
 // 认证凭据、查询值、授权目标和身份标签的实际匹配由服务在发送前另行核对。
-export function parseScenarioPlan(documents, scenarioOptions) {
+export function parseScenarioPlan(documents, scenarioOptions, inspect) {
   const metadata=new Map();
-  const {specs,issues,notices}=parseSpecBatch(documents,undefined,(id,data)=>metadata.set(id,data));
+  const {specs,issues,notices}=parseSpecBatch(documents,undefined,(id,data)=>{
+    metadata.set(id,data);
+    if (inspect) inspect(id,data);
+  });
   const plan={format:'scenario-plan',specs,scenarios:[],manual:[],cases:[],issues,notices};
   if (issues.length) return plan;
   for (const spec of specs) scan(plan,spec,metadata.get(spec.id));

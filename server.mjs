@@ -9,6 +9,7 @@ import { runCases, preflightSpecBatch } from './runner.mjs';
 import { parseSpecBatch } from './spec-batch.mjs';
 import { projectStore, checkDestination, InputError, requireInput } from './project-config.mjs';
 import { prepareScenarios, previewScenarios, runScenarios } from './scenario-server.mjs';
+import { previewSmart, prepareSmart } from './smart-server.mjs';
 import { startFixture } from './fixture.mjs';
 
 const MAX_DOC = 512 * 1024;
@@ -184,7 +185,7 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
         catch (e) { if (!(e instanceof InputError)) throw e; config.projectError=e.message; }
         return json(200, config);
       }
-      if (req.method !== 'POST' || !['/api/parse','/api/run','/api/projects','/api/projects/delete','/api/scenarios/parse','/api/scenarios/run'].includes(req.url)) return json(404, {error:'地址无效。'});
+      if (req.method !== 'POST' || !['/api/parse','/api/run','/api/projects','/api/projects/delete','/api/scenarios/parse','/api/scenarios/run','/api/smart/parse','/api/smart/run'].includes(req.url)) return json(404, {error:'地址无效。'});
       if (req.headers.origin !== origin || req.headers['x-md-session'] !== secret ||
           req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return json(403, {error:'会话无效，请刷新页面。'});
       const data = await readInput(req);
@@ -194,9 +195,11 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
         const projects=req.url==='/api/projects' ? store.add(data,origin,fixture.baseUrl) : store.remove(data);
         return json(200,{projects});
       }
+      if (req.url==='/api/smart/parse') return json(200,previewSmart(data,secret));
       if (req.url==='/api/scenarios/parse') return json(200,previewScenarios(data,secret));
       const scenarioRun=req.url==='/api/scenarios/run';
-      const plan = scenarioRun ? null : parseInput(data);
+      const smartRun=req.url==='/api/smart/run';
+      const plan = scenarioRun || smartRun ? null : parseInput(data);
       const batch = plan?.format==='spec-batch';
       if (plan) requireInput(plan.cases.length <= MAX_CASES, '一次至多 50 条用例，请拆分文档。');
       if (req.url === '/api/parse') return json(200, plan);
@@ -206,7 +209,7 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
         throw new InputError('文档第 ' + line + ' 行：' + message);
       }
       // 界面直传变量原文，避免浏览器先行解析时吞掉重复键；兼容旧版对象格式。
-      if (!scenarioRun && Object.hasOwn(data, 'variablesJson')) {
+      if (plan && Object.hasOwn(data, 'variablesJson')) {
         requireInput(!Object.hasOwn(data, 'variables'), '不能同时提供 variables 和 variablesJson。');
         requireInput(typeof data.variablesJson === 'string', '运行变量必须为 JSON 文本。');
         try { data.variables = parseSafeJson(data.variablesJson.trim() || '{}'); }
@@ -220,8 +223,10 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
         checkDestination(baseUrl,origin,fixture.baseUrl);
       } else requireInput([fixture.baseUrl, ...allowed].includes(baseUrl), '目标不在启动时指定的测试环境中。');
       requireInput(Number.isInteger(timeoutMs) && timeoutMs >= 500 && timeoutMs <= 30000, '超时时间应为 500–30000 毫秒。');
-      let selectedScenarios, selection, selected;
-      if (scenarioRun) {
+      let observation, selectedScenarios, selection, selected;
+      if (smartRun) {
+        observation=prepareSmart(data,secret,project);
+      } else if (scenarioRun) {
         selectedScenarios=prepareScenarios(data,secret,project);
       } else {
         selected=batch ? selectBatch(plan,data) : null;
@@ -246,6 +251,11 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
       const stopper = active = new AbortController();
       res.once("close", () => { if (!res.writableEnded) stopper.abort(); });
       try {
+        if (smartRun) {
+          const result=await observation(timeoutMs,stopper.signal);
+          if (!res.destroyed) json(200,result);
+          return;
+        }
         res.writeHead(200, {'Content-Type':'application/x-ndjson; charset=utf-8'});
         res.flushHeaders();
         if (scenarioRun) {

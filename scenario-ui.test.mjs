@@ -59,6 +59,8 @@ test('Chromium：业务状态、身份配对、匿名隔离、合并请求与单
   p.on('request',r=>{if(r.url().endsWith('/api/scenarios/run'))posts.push(r.postDataJSON())});
   const upload=async()=>{
     await p.setInputFiles('#file',{name:'sample-qa.md',mimeType:'text/markdown',buffer:Buffer.from(markdown)});
+    await p.waitForSelector('#upload:enabled');
+    if(await p.isVisible('#advanced'))await p.click('#advanced');
     await p.waitForSelector('#scenarioEditor:enabled');
     await p.waitForSelector('#scenarioPlan');
   };

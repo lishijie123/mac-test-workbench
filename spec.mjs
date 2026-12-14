@@ -139,7 +139,11 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
     validatePath(path);
     const spec=plan.spec={...request, line, login:login==='是', query, fields};
     // 仅供状态计划在本次解析中读取说明列和示例；不把示例或默认值附加到预览对象。
-    if (inspect) inspect('spec-'+number,{descriptions, sampleLine, example:responseExample});
+    if (inspect) inspect('spec-'+number,{descriptions, sampleLine, example:responseExample,
+      queryExample:rows.get('入参示例'),
+      prose:['接口说明','入参规范','使用备注','API版本','后端对接人']
+        .filter(key=>rows.has(key)).map(key=>({key,...rows.get(key)}))
+    });
     notice('字段释义、默认值、必填标记及版本信息仅供参考，不自动执行。');
     notice('查询参数值及响应示例不会自动套用。仅核对手动选择的字段；字段类型不等于业务值。');
     if (options===undefined) {

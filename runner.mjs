@@ -90,7 +90,7 @@ function substitute(input, vars, mode = 'json', depth = 0) {
   return input;
 }
 
-function prepare(item, origin, vars, allowWrite) {
+function prepareRequest(item, origin, vars, allowWrite) {
   const method = item.method;
   const readOnly = method === 'GET' || method === 'HEAD';
   requireSafe(readOnly || ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method), '不支持此请求方法。');
@@ -116,6 +116,11 @@ function prepare(item, origin, vars, allowWrite) {
     headers['content-type'] ??= 'application/json; charset=utf-8';
     headers['content-length'] = String(Buffer.byteLength(body));
   }
+  return { method, url, headers, body };
+}
+
+function prepare(item, origin, vars, allowWrite) {
+  const request = prepareRequest(item, origin, vars, allowWrite);
   const e = item.expect;
   requireSafe(Number.isInteger(e?.status) && e.status >= 100 && e.status <= 599, '缺少有效的预期 HTTP 状态码。');
   requireSafe(e.json === undefined || isObject(e.json), 'JSON 断言应为字段和值的映射。');
@@ -137,12 +142,12 @@ function prepare(item, origin, vars, allowWrite) {
     requireSafe(isVariable(key), '提取变量名无效。');
     return [key, fieldPath(field)];
   });
-  return { method, url, headers, body, status: e.status, assertions, fieldRules, contains, extract };
+  return { ...request, status: e.status, assertions, fieldRules, contains, extract };
 }
 
 // Native requests do not follow redirects or maintain a cookie jar. The deadline
 // includes DNS resolution and reading the last response byte, not just idle time.
-async function send(plan, timeoutMs, signal) {
+async function send(plan, timeoutMs, signal, strictJson = false) {
   const deadline = AbortSignal.timeout(timeoutMs);
   const abort = signal ? AbortSignal.any([signal, deadline]) : deadline;
   const request = plan.url.protocol === 'https:' ? httpsRequest : httpRequest;
@@ -166,6 +171,13 @@ async function send(plan, timeoutMs, signal) {
       chunks.push(chunk);
     }
     const types = response.headersDistinct['content-type'];
+    if (strictJson) {
+      const jsonType = /^application\/(?:[a-z0-9][a-z0-9!#$&^_.+-]*\+)?json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i;
+      if (types?.length !== 1 || !jsonType.test(types[0].trim()))
+        return {httpStatus:status, status:'error', message:'响应未明确声明 JSON 类型，无法核对业务状态。'};
+      try { return {httpStatus:status, text:new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))}; }
+      catch { return {httpStatus:status,status:'error',message:'响应不是有效的 UTF-8。'}; }
+    }
     const plain = types?.length === 1 && types[0].split(';', 1)[0].trim().toLowerCase() === 'text/plain';
     return { httpStatus: status, plain, text: Buffer.concat(chunks).toString('utf8') };
   } catch (error) {
@@ -201,6 +213,33 @@ function checkStateIntegers(text) {
     if (places>0 && /[1-9]/.test(digits.slice(-places)))
       throw new UnsafeJson('响应数字被舍入成整数，无法准确验证状态。');
   }
+}
+
+// 智能首测与严格用例共用同源、变量编码和网络限制，但不伪造 HTTP 预期。
+// 请求模板由服务端重建；只向结果层交付文档中出现过的短业务码和类型。
+export function prepareObservation({baseUrl,path,headers,variables,field,knownCodes}) {
+  const plan=prepareRequest({method:'GET',path,headers},validateBaseUrl(baseUrl),new Map(Object.entries(variables)),false);
+  const parts=field===undefined?null:fieldPath(field);
+  return async (timeoutMs,signal)=>{
+    let response;
+    try {
+      requireSafe(!signal?.aborted,'已停止。');
+      response=await send(plan,timeoutMs,signal,true);
+    } catch (error) { return {reason:problem(error).message}; }
+    const {httpStatus,status,message,text}=response;
+    if (status) return {httpStatus,reason:message};
+    try {
+      const data=parseSafeJson(text);
+      checkStateIntegers(text);
+      if (!isObject(data)) return {httpStatus,reason:'响应不是 JSON 对象，无法核对业务状态。'};
+      if (!parts) return {httpStatus};
+      const value=readField(data,parts);
+      const type=value===undefined?'missing':value===null?'null':Array.isArray(value)?'array':typeof value;
+      const listed=(type==='string' || type==='number') && /^\d{1,6}$/.test(String(value)) &&
+        knownCodes.some(code=>String(code)===String(value));
+      return {httpStatus,actualType:type,actual:listed?value:type==='missing'?'〈缺失〉':'〈未匹配〉'};
+    } catch { return {httpStatus,reason:'响应 JSON 无效、字段重复或数字精度不安全。'}; }
+  };
 }
 
 // A report is shareable without including raw response text or a copy of the

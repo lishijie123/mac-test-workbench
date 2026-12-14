@@ -62,16 +62,72 @@
 #scenarioManual{max-height:300px;overflow:auto}
 @media(max-width:850px){#scenarioPlan .layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){#scenarioCards .pair{grid-template-columns:minmax(0,1fr)}#scenarioTabs button{padding:7px 10px}#scenarioReport .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 智能首测与高级测试独立。首测不展示或借用高级界面的授权。 */
+#smartPanel{border:0;margin:0;padding:0;min-width:0}
+#smartDialog{color:inherit;border:0;padding:24px;border-radius:18px;width:min(555px,94vw);max-height:90vh}
+#smartDialog::backdrop{background:#162a4260}
+#smartPanel,#smartDialog{overflow-wrap:anywhere}
+#smartPanel h2{font-size:clamp(19px,2vw,24px)}
+#smartPanel .card{padding:26px 30px}
+#smartPanel .fields,#smartDialog .fields{gap:13px;grid-template-columns:minmax(0,1fr)}
+#smartPanel .input,#smartDialog .input{padding:9px 12px;min-width:0}
+#smartPanel summary{color:var(--brand);font-size:14px;font-weight:550}
+#smartPanel .primary,#smartSend{padding:11px 20px}
+#smartPanel .signal{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:var(--muted)}
+#smartPanel .signal b{background:var(--pale);color:var(--brand);border-radius:8px;padding:5px 11px}
+#smartUrl{font-family:var(--mono)}
+#smartToken{max-width:480px}
+#smartReport .passed,#smartReport .failed{background:transparent}
+#smartReport .warning{color:var(--gold);background:transparent}
+#smartPanel .rule{margin-top:18px}
+#smartActions{margin:15px 0}
+body.smart .intro{margin:20px 0 14px}
+body.smart .intro>p,body.smart #batchImportHint{display:none}
+body.smart h1{font-size:24px}
+body.smart #source{padding:14px 20px}
+body.smart #source .step{display:none}
+@media(max-width:600px){
+ #smartPanel .card,#smartDialog{padding:17px}
+ #smartPanel .primary,#smartSend,#smartObserve{width:100%}
+ body.smart #source{padding:12px 15px}
+ #smartPanel .signal{gap:7px 12px}
+}
+
+/* 新手提示占用自己的行，不覆盖任何操作，也不接管焦点。 */
+#guideToggle{font-size:13px;padding:5px 10px}
+#firstGuide{margin:0 0 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 15px;padding:13px 17px;border-radius:14px;border:1px solid #bbdbd0;background:linear-gradient(105deg,#effbf6,#fff);box-shadow:0 3px 10px #234e3b08}
+#guideStep{font:600 14px var(--mono);background:var(--brand);border-radius:10px;padding:10px 12px;color:#fff}
+#guideTitle{font-size:15px}
+#guideText{font-size:14px;color:#425b61}
+#guideSkip{font-size:13px;padding:6px}
+[data-guide-next]{box-shadow:0 0 0 3px #d0eee3}
+@media(max-width:600px){
+ #firstGuide{padding:10px 12px;gap:7px 10px}
+ #guideStep{font-size:12px;padding:7px 9px}
+ #guideBody{display:contents}
+ #guideTitle{grid-column:2;font-size:14px}
+ #guideSkip{grid-row:1;grid-column:3;padding:3px}
+ #guideText{font-size:13px;grid-column:1/-1}
+ .top .wrap,.top .guideTools{gap:6px}
+ #guideToggle{padding:4px 6px}
+}
+@media(max-width:365px){.top .logo{display:none}}
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap row between"><div class="row brand"><span class="logo">/✓</span>接口试验台</div><span class="local" id="local">正在连接本机…</span></div></header>
+<header class="top"><div class="wrap row between"><div class="row brand"><span class="logo">/✓</span>接口试验台</div><div class="row guideTools"><span class="local" id="local">正在连接本机…</span><button id="guideToggle" aria-controls="firstGuide" aria-expanded="false" disabled>新手引导</button></div></div></header>
 <main class="wrap">
 <section class="intro">
 <p class="eyebrow">MARKDOWN / API TEST</p>
 <div class="row between"><h1>从接口文档到测试报告</h1><div class="row"><small id="batchTargetName">未选择项目</small><button id="project" disabled>项目设置</button></div></div>
 <p class="muted smallgap">选择一份或多份 GET 规格表，自动生成业务状态用例或字段检查。标准用例可单独导入或粘贴预览。解析时不会请求业务接口。</p>
 </section>
+<aside id="firstGuide" aria-labelledby="guideTitle" hidden>
+<span id="guideStep"></span>
+<div id="guideBody" aria-live="polite" aria-atomic="true"><h2 id="guideTitle"></h2><p id="guideText"></p></div>
+<button class="link" id="guideSkip" title="跳过引导（Esc），需要时可从右上角重新打开">跳过引导</button>
+</aside>
 <div id="alert" class="notice danger" role="alert" hidden></div>
 <section class="card import" id="source">
 <div class="row between"><div class="row"><b class="step">01</b><h2>导入文档</h2><span class="muted" id="filename"></span></div>
@@ -105,6 +161,48 @@
 <small>保存不会调用业务接口。每次运行仍需核对并单独授权。</small>
 </div></fieldset>
 </dialog>
+<fieldset id="smartPanel" hidden>
+<section class="card" id="smartCard">
+<div id="smartPlan" class="fields">
+<div class="signal"><span id="smartTotal"></span><b id="smartNow"></b><span id="smartLater"></span></div>
+<h2 id="smartTitle"></h2>
+<p id="smartHint" class="muted"></p>
+<p id="smartNote" class="notice hint" hidden></p>
+<label id="smartChoose" class="field" hidden>请选择你有权测试的项目或环境<select id="smartTarget"></select></label>
+<label id="smartMissing" class="field" hidden><span id="smartPrompt"></span><input class="input" id="smartValue" autocomplete="off" spellcheck="false" placeholder="只填已获授权的测试值，不填密码或凭据"></label>
+<label id="smartPreviewLogin" class="field" hidden>本项目短期测试凭据 · 仅用于本页的观察请求<input class="input" id="smartPreviewToken" type="password" autocomplete="off" placeholder="不要填写密码"></label>
+<div class="row"><button id="smartRun" class="primary">开始智能测试 · 1 项</button><button class="link" id="smartProject">新建测试项目</button></div>
+</div>
+<div id="smartReport" class="fields" role="status" hidden>
+<div id="smartResult" class="fields"></div>
+<div class="row"><button class="primary" id="smartUnlock">再测登录后</button><button id="smartAgain" class="link">重新测试匿名</button></div>
+<div id="smartLogin" class="fields rule" hidden>
+<h3 id="smartLoginTitle"></h3>
+<p id="smartLoginHint"></p>
+<label id="smartNeedToken" class="field" hidden>本项目临时登录凭据 · 只用于本页当前账号的智能测试与复测<input class="input" type="password" id="smartToken" autocomplete="off"></label>
+<div class="row"><button id="smartLoginRun" class="primary">核对登录请求</button><button id="smartConfigure">使用项目配置</button><button id="smartSkip" class="link">暂时跳过</button></div>
+</div>
+</div>
+<details class="rule" id="smartOther"><summary id="smartOtherTitle"></summary><div class="smallgap" id="smartOtherList"></div></details>
+</section>
+<div class="row between" id="smartActions"><button id="advanced" class="link">字段检查 / 高级测试 →</button><small>逐项核对业务状态、选择测试身份或检查字段</small></div>
+</fieldset>
+<dialog id="smartDialog" aria-labelledby="smartConfirmHeading">
+<div class="fields">
+<div class="row between"><h2 id="smartConfirmHeading">核对本次请求</h2><button id="smartCancel">取消</button></div>
+<p id="smartIdentity"></p>
+<div><b id="smartProjectName"></b><p id="smartUrl" class="notice hint smallgap"></p></div>
+<p id="smartParam"></p>
+<details id="smartEdit"><summary>修改本次测试参数</summary><label class="field smallgap"><span id="smartParamName"></span><input class="input" id="smartQuery" autocomplete="off" spellcheck="false"></label></details>
+<p id="smartVerify"></p>
+<p class="notice warning" id="smartRisk" hidden></p>
+<p class="muted">仅对已获授权的测试环境发送这一次 GET 请求。请核对完整地址和参数，勿用于生产环境。</p>
+<button id="smartSend" class="primary">确认并发送 1 次只读请求</button>
+<button id="smartObserve" hidden>不确定，仅观察并发送 1 次只读请求</button>
+</div>
+</dialog>
+<div id="advancedArea">
+<button id="smartTab" class="link" hidden>← 返回智能测试</button>
 <fieldset id="scenarioTabs" hidden><div class="row"><button id="stateTab">业务状态用例</button><button id="fieldTab">字段检查</button><small>两种方案分别核对、授权和执行。</small></div></fieldset>
 <section id="scenarioPlan" hidden>
 <fieldset id="scenarioEditor">
@@ -207,6 +305,7 @@
 <div id="batchResults" class="gap"></div>
 </fieldset>
 </section>
+</div>
 <div class="layout" id="plan" hidden>
 <section class="card">
 <div class="row between"><div class="row"><b class="step">02</b><h2>核对用例</h2></div><small id="format"></small></div>
@@ -443,9 +542,18 @@ function edit(){
   $('parse').disabled=!config || !$('md').value.trim();
   $('md').focus();
 }
+// 功能步骤表不是接口文档。只做入口提示，不把任意步骤解释成请求。
+function functionalSteps(markdown){
+  if(/(?:请求|接口|请求方式|接口地址|request|endpoint|method)\s*[:：]|\b(?:GET|HEAD|POST|PUT|PATCH|DELETE)\s+\//i.test(markdown))return false;
+  const rows=markdown.split(/\r?\n/).filter(line=>line.includes('|')).map(row=>row.split('|').map(k=>k.trim()));
+  if(rows.some(keys=>keys.some(k=>/^(?:请求|接口|请求方式|请求方法|请求类型|方法|接口路径|接口地址|请求地址|请求路径|地址|路径|request|endpoint|(?:http )?method|(?:接口|请求)?url|path)$/i.test(k))))return false;
+  return rows.some(keys=>keys.some(k=>/^(?:用例名称|用例标题|测试用例|用例名|用例|功能名称)$/.test(k))
+    &&keys.some(k=>/^(?:操作|测试|执行)?步骤(?:描述)?$/.test(k)));
+}
 async function parse(){
   const markdown=$('md').value;
   if(!markdown.trim() || busy) return;
+  if(functionalSteps(markdown))return warn('这是功能测试用例，当前入口仅用于接口说明。请另选接口文档，原文件无需修改。');
   busy=true;warn();
   for(const id of ['parse','upload','sample','md','project','batchExample']) $(id).disabled=true;
   try{
@@ -486,6 +594,7 @@ function destOptions(){
   $('batchTargetName').textContent=target?labelFor(target):'未选择项目';
 }
 function switchTarget(next,token=''){
+  clearSmartResults();
   clearLogin();
   target=next;
   destOptions();
@@ -495,6 +604,7 @@ function switchTarget(next,token=''){
   $('batchHeader').readOnly=!!next?.id;
   $('batchToken').value=token;
   if(batchData){buildBatch();buildStates()}
+  if(smartMode)showSmart()
 }
 $('batchTarget').onchange=()=>{
   const value=$('batchTarget').value;
@@ -600,7 +710,7 @@ $('saveProject').onclick=async()=>{
 // 读取与解析期间锁定切换和执行；迟到响应不能覆盖后导入的文档。
 function batchLock(state){
   busy=state;
-  for(const id of ['project','batchEditor','batchReportBody','scenarioEditor','scenarioReportBody','scenarioTabs','upload','sample','edit','md','parse','leaveBatch','batchExample'])$(id).disabled=state;
+  for(const id of ['project','smartPanel','smartTab','batchEditor','batchReportBody','scenarioEditor','scenarioReportBody','scenarioTabs','upload','sample','edit','md','parse','leaveBatch','batchExample'])$(id).disabled=state;
   if(!state)$('parse').disabled=!$('md').value.trim();
 }
 function forgetReport(){
@@ -611,6 +721,7 @@ function forgetReport(){
   $('batchAuth').checked=false;
 }
 function leaveBatch(){
+  discardSmart();
   discardStates();
   batchDocs=[];batchRows=[];batchData=undefined;batchDone=false;
   forgetReport();
@@ -623,9 +734,9 @@ function leaveBatch(){
 }
 $('leaveBatch').onclick=()=>{if(!busy){leaveBatch();$('md').focus()}};
 async function loadFiles(files){
-  if(!files.length||busy||!config||!$('plan').hidden||$('projectDrawer').open)return;
+  if(!files.length||busy||!config||!$('plan').hidden||$('projectDrawer').open||$('smartDialog').open)return;
   if(!$('editor').hidden&&$('md').value.trim()&&!confirm('将替换当前编辑区内容，继续吗？'))return;
-  const at=++revision;
+  const at=++revision;clearSmartResults();
   batchLock(true);warn();forgetReport();forgetStateReport();
   if(batchData)activateTab(stateTab);
   try{
@@ -636,7 +747,7 @@ async function loadFiles(files){
       catch{throw Error('文档不是有效的 UTF-8 文本。')}
     }));
     if(at!==revision)return;
-    if((stateTab?scenarioDone:batchDone)&&sameForm(docs,batchDocs)){
+    if(!smartMode&&(stateTab?scenarioDone:batchDone)&&sameForm(docs,batchDocs)){
       $('filename').textContent=docs.length+' 份 · 已复用同项目相同文档的方案，请重新授权';
       refreshBatch();return;
     }
@@ -646,14 +757,20 @@ async function loadFiles(files){
       if(!one.markdown.trim())throw Error('文档内容为空。');
       batchLock(false);await parse();return;
     }
-    const [result,states]=await Promise.all(['parse','scenarios/parse'].map(async path=>(await post(path,{documents:docs})).json()));
+    const first=docs.length===1?await (await post('smart/parse',{documents:docs})).json():null;
     if(at!==revision)return;
-    if(!target?.id)clearLogin();
-    batchData=result;batchDocs=docs;statePlan=states;stateTab=!!states.scenarios?.length;
-    $('filename').textContent=docs.length+' 份 · '+result.specs.length+' 个接口';
-    $('md').value='';$('editor').hidden=$('sample').hidden=$('batchExample').hidden=true;
-    $('leaveBatch').hidden=false;
-    buildBatch();buildStates(!!target?.id);
+    if(first?.smart&&first.specs?.length===1&&!first.issues?.length){
+      // 高级解析、表单及身份配对只在用户打开对应工作区后创建。
+      const token=target?.id?$('batchToken').value:'';
+      leaveBatch();$('batchToken').value=token;
+      batchDocs=docs;smartPlan=first;
+      $('filename').textContent='1 份 · 1 个接口';
+      $('editor').hidden=$('sample').hidden=$('batchExample').hidden=true;
+      $('leaveBatch').hidden=false;
+      showSmart();return;
+    }
+    discardSmart();
+    await parseAdvanced(docs,at);
   }catch(e){
     if(at===revision){leaveBatch();warn(e.message||'文档读取或解析失败，请检查文件。')}
   }finally{
@@ -949,6 +1066,254 @@ $('batchDownload').onclick=()=>{
 let statePlan, stateRows=[], people=[], nextIdentity=0, scenarioReportData, scenarioDone=false, stateTab=false;
 const stateQueries=new Map();
 const anonymous=s=>s.authMode==='none';
+
+// 智能首测：仅接收本机服务审核过的单接口候选，不猜状态码、查询值或项目地址。
+let smartPlan,smartMode=false,smartPending,smartLast;
+const smartCandidate=()=>smartPlan?.smart;
+const observing=()=>smartCandidate()?.mode==='observe';
+const needsLogin=()=>observing()&&smartCandidate().requiresLogin;
+const smartCredential=()=>$('smartToken').value||smartLast?.credential||$('smartPreviewToken').value||$('batchToken').value;
+const smartLoginCase=()=>smartPlan?.scenarios.find(s=>s.id===smartCandidate().loginId);
+const smartHTTP=()=>smartCandidate().status==null?'文档未约定 HTTP 状态码，只记录实际值。':'文档约定 HTTP '+smartCandidate().status+'。';
+const loginProject=()=>!!target?.id&&['bearer','header'].includes(target.auth);
+const smartSample=()=>smartCandidate().query[0]?.value??'';
+function clearSmartDialog(){
+  smartPending=undefined;
+  if($('smartDialog').open)$('smartDialog').close();
+  $('smartQuery').value='';
+  for(const id of ['smartUrl','smartParam','smartIdentity','smartVerify','smartProjectName','smartRisk','smartParamName'])$(id).textContent='';
+}
+function clearSmartResults(){
+  clearSmartDialog();smartLast=undefined;
+  $('smartToken').value=$('smartPreviewToken').value=$('smartValue').value='';
+  $('smartResult').replaceChildren();
+  $('smartLogin').hidden=$('smartReport').hidden=true;
+  $('smartPlan').hidden=false;
+  $('smartOther').open=false;
+}
+function smartWorkspace(enabled){
+  smartMode=!!enabled;
+  document.body.classList.toggle('smart',smartMode);
+  $('upload').classList.toggle('primary',!smartMode);
+  $('smartPanel').hidden=!smartMode;
+  $('advancedArea').hidden=smartMode;
+  $('smartTab').hidden=!smartCandidate();
+  $('batchAuth').checked=$('scenarioAuth').checked=false;
+}
+function discardSmart(){
+  smartPlan=undefined;clearSmartResults();smartWorkspace(false);
+  $('smartOtherList').replaceChildren();$('smartNote').textContent='';
+}
+function smartMore(excluded,untested){
+  const other=smartPlan.scenarios.filter(s=>untested?untested.includes(s.id):s.id!==excluded),manual=smartPlan.manual||[];
+  $('smartOther').hidden=!other.length&&!manual.length;
+  $('smartOtherTitle').textContent=[other.length?'另有 '+other.length+' 项未测':'',manual.length?manual.length+' 项需人工核对':''].filter(Boolean).join(' · ');
+  const list=$('smartOtherList');list.replaceChildren();
+  for(const s of other){
+    const why=s.id===excluded?'本轮未验证':s.role==='anonymous'?'本次未测匿名':s.role==='success'?'需测试登录信息':'需已知账号状态';
+    list.append(el('p',s.name+' · '+why+' · 原文第 '+s.line+' 行','muted'));
+  }
+  for(const m of manual)list.append(el('p','第 '+m.line+' 行：'+m.message,'muted'));
+}
+function refreshSmartButton(){
+  const sm=smartCandidate();
+  $('smartRun').disabled=!target||(!sm?.anonymousId&&!observing())||!(sm.ready||sm.canEditQuery&&$('smartValue').value.trim())||
+    (needsLogin()&&(!loginProject()||!smartCredential().trim()));
+}
+function showSmart(){
+  const sm=smartCandidate();
+  if(!sm)return;
+  smartWorkspace(true);clearSmartResults();
+  const count=smartPlan.scenarios.length,available=sm.ready||sm.canEditQuery;
+  const needProject=needsLogin()&&!loginProject();
+  $('smartTotal').textContent='识别 '+count+' 个检查点';
+  $('smartNow').textContent=!available?'需进一步核对':!target?'先选择授权项目':sm.ready?'现在可测 1 项':'补 1 个参数即可查';
+  $('smartLater').textContent=available?(smartLoginCase()?'有账号可再测登录 1 项，另 '+Math.max(0,count-2)+' 项需已知状态的账号':'其余 '+(count-1)+' 项需已知状态的账号'):'未发送请求';
+  $('smartTitle').textContent=!available?'需要先核对文档':observing()?'观察一次返回，不判断业务是否正确':'未登录时，是否返回业务码 '+JSON.stringify(sm.field.expected)+'？';
+  const example=sm.ready&&sm.query.length?' · 采用文档示例 '+sm.query.map(q=>q.name+'='+q.value).join('&')+'（可修改）':'';
+  $('smartHint').textContent=!available?'未自动选择条件，请在高级测试中核对。':'不带登录信息'+example+' · '+smartHTTP();
+  const notes=[...((!sm.ready||observing())&&sm.reason?[sm.reason]:[]),...(sm.notes||[])];
+  if(observing()){
+    $('smartTotal').textContent='只读 GET · 不计通过';
+    $('smartNow').textContent=needProject?'请选择已配置登录方式的项目':!target?'先选择授权项目':sm.ready?'仅观察':'补 1 个参数后可观察';
+    $('smartLater').textContent=count?count+' 项未验证':'无可直接验证的业务条件';
+    $('smartHint').textContent=(needsLogin()?'仅使用当前项目的测试登录':'不带登录信息')+example+' · 只记录实际 HTTP 状态，不显示原始响应。';
+    if(needProject)notes.push('此接口需要登录，不会匿名请求。没有登录信息时，请向接口负责人确认登录方式和短期测试凭据。');
+  }
+  $('smartPreviewLogin').hidden=!needsLogin()||needProject||!!$('batchToken').value;
+  $('smartRun').textContent=observing()?'观察一次返回':'开始智能测试 · 1 项';
+  $('smartNote').hidden=!notes.length;$('smartNote').textContent=notes.join('\n');
+  $('smartChoose').hidden=$('smartProject').hidden=!!target&&!needProject||!available;
+  $('smartTarget').replaceChildren(...[...$('batchTarget').options].map(o=>new Option(o.text,o.value)));
+  if(needsLogin())for(const o of $('smartTarget').options)if(o.value&&!getProjects().some(p=>envKey(p)===o.value&&p.auth!=='none'))o.disabled=true;
+  $('smartTarget').value=needProject?'':envKey(target);
+  $('smartMissing').hidden=!target||sm.ready||!sm.canEditQuery;
+  $('smartPrompt').textContent='请补充本次测试参数 '+(sm.queryKeys[0]||'')+'（仅 {} 或 16 字以内的普通测试值）';
+  $('smartRun').hidden=!available||!target||needProject;
+  $('smartProject').classList.toggle('primary',!getProjects().length);
+  refreshSmartButton();smartMore(sm.anonymousId);
+}
+$('smartPreviewToken').oninput=$('smartValue').oninput=refreshSmartButton;
+$('smartTarget').onchange=()=>{$('batchTarget').value=$('smartTarget').value;$('batchTarget').onchange()};
+$('smartProject').onclick=$('smartConfigure').onclick=openProject;
+async function parseAdvanced(docs,at){
+  const [result,states]=await Promise.all(['parse','scenarios/parse'].map(async path=>(await post(path,{documents:docs})).json()));
+  if(at!==revision)return;
+  if(!target?.id)clearLogin();
+  batchData=result;batchDocs=docs;statePlan=states;stateTab=!!states.scenarios?.length;
+  $('filename').textContent=docs.length+' 份 · '+result.specs.length+' 个接口';
+  $('md').value='';$('editor').hidden=$('sample').hidden=$('batchExample').hidden=true;
+  $('leaveBatch').hidden=false;
+  buildBatch();buildStates(!!target?.id);
+}
+$('advanced').onclick=async()=>{
+  if(busy||$('smartDialog').open)return;
+  batchLock(true);warn();
+  try{
+    if(!batchData)await parseAdvanced(batchDocs,revision);
+    clearSmartResults();smartWorkspace(false);activateTab(stateTab);
+  }catch(e){warn(e.message||'高级测试未能打开，仍可使用智能首测。')}
+  finally{batchLock(false);if(batchData){refreshBatch();refreshStates()}}
+};
+$('smartTab').onclick=()=>{
+  if(busy)return;
+  forgetStateReport();forgetReport();activateTab(stateTab);showSmart();warn();
+};
+$('smartAgain').onclick=()=>{showSmart();warn()};
+$('smartSkip').onclick=()=>{
+  $('smartToken').value='';$('smartLogin').hidden=true;$('smartUnlock').hidden=false;
+};
+$('smartUnlock').onclick=()=>{
+  if(!smartLast||busy)return;
+  const login=smartLoginCase();
+  if(login&&loginProject()&&smartCredential()){confirmSmart(true);return}
+  $('smartLogin').hidden=false;$('smartUnlock').hidden=true;
+  $('smartLoginTitle').textContent=login?'先检查当前账号能否登录':'需要已知状态的测试账号';
+  const ask=!!login&&loginProject();
+  $('smartLoginHint').textContent=!login?'请向接口负责人确认测试账号的已知状态，再到高级测试逐项配对。':
+    (ask?'向接口负责人索取这个项目的短期测试凭据。不要填账号密码。':
+    '没有登录信息？可以先跳过。请向接口负责人确认测试登录方式并索取短期测试凭据。选择已配置登录的项目，或为同一地址用新别名登记登录项目。切换后需重新首测。')+
+    ' 只会检查登录结果，其余 '+Math.max(0,smartPlan.scenarios.length-2)+' 项仍需已知账号状态。';
+  $('smartNeedToken').hidden=$('smartLoginRun').hidden=!ask;
+  $('smartToken').placeholder=target.auth==='bearer'?'短期测试令牌，不含 Bearer':'短期测试凭据，填写完整头值';
+  $('smartConfigure').hidden=!login||ask;
+  $('smartLoginRun').disabled=true;
+  $('smartLogin').scrollIntoView({block:'nearest'});
+};
+$('smartToken').oninput=()=>{$('smartLoginRun').disabled=!$('smartToken').value.trim()};
+$('smartRun').onclick=()=>confirmSmart(needsLogin());
+$('smartLoginRun').onclick=()=>confirmSmart(true);
+$('smartCancel').onclick=clearSmartDialog;
+$('smartDialog').oncancel=e=>{e.preventDefault();clearSmartDialog()};
+function displaySmartQuery(){
+  if(!smartPending)return;
+  const sm=smartCandidate(),key=sm.queryKeys[0],value=$('smartQuery').value;
+  const changed=!sm.ready||value!==smartSample();
+  let url;
+  try{url=target.baseUrl+sm.path+(key?'?'+key+'='+encodeURIComponent(value):'')}catch{}
+  $('smartUrl').textContent=url?'GET '+url:'无法编码此参数';
+  $('smartParam').textContent=key?(changed?'本次使用手填值：':'采用文档第 '+sm.queryLine+' 行示例：')+key+'='+value:'本次不带查询参数。';
+  $('smartSend').disabled=$('smartObserve').disabled=!url||!!key&&!value.trim();
+}
+$('smartQuery').oninput=displaySmartQuery;
+function confirmSmart(login){
+  const sm=smartCandidate();
+  if(busy||!smartMode||!target||!sm||$('smartDialog').open||(!login&&$('smartRun').disabled))return;
+  if(login&&(!loginProject()||!smartCredential().trim()||(!observing()&&(!smartLast||!smartLoginCase()))))return;
+  warn();
+  smartPending={login,rev:revision,dest:envKey(target),plan:smartPlan.planId};
+  $('smartProjectName').textContent='只读 GET · '+labelFor(target);
+  $('smartIdentity').textContent=login?'使用本项目测试登录（'+(target.auth==='header'?target.header:'Bearer')+'）。只核对登录结果，不推断账号状态。':'匿名测试 · 不带登录凭据或 Cookie。';
+  const internal=privateHttp(target.baseUrl);
+  $('smartRisk').hidden=!internal;
+  $('smartRisk').textContent=internal?privateHttpRisk:'';
+  $('smartEdit').open=false;$('smartEdit').hidden=login&&!observing()||!sm.canEditQuery;
+  $('smartParamName').textContent=sm.queryKeys[0]||'';
+  $('smartQuery').value=login&&!observing()?smartLast.value:sm.ready?smartSample():$('smartValue').value;
+  const example=login&&!observing()&&smartLoginCase().origin==='example';
+  $('smartVerify').textContent=observing()?'仅观察这次请求的 HTTP 状态，不验证业务值，不显示原始响应。':(login?'登录请求的 HTTP 状态码仅记录。':smartHTTP())+(login?(example?' 文档示例中的 '+expectedText(smartLoginCase())+' 是本次登录成功的正式标准吗？':' 登录业务预期：'+expectedText(smartLoginCase())):' 未登录业务预期：'+sm.field.path+' = '+JSON.stringify(sm.field.expected)+'（原文第 '+sm.line+' 行）');
+  $('smartSend').textContent=example?'确认，按示例验证并发送 1 次只读请求':'确认并发送 1 次只读请求';
+  if(observing()){
+    $('smartSend').textContent='确认观察并发送 1 次只读请求';
+    if(login)$('smartIdentity').textContent='使用已授权的项目登录方式：'+(target.auth==='header'?target.header:'Bearer')+'。';
+  }
+  $('smartObserve').hidden=!login||observing();
+  displaySmartQuery();$('smartDialog').showModal();$('smartCancel').focus();
+}
+
+function smartResult(result,login,observe){
+  const section=$('smartResult'),sm=smartCandidate();
+  const matched=result.businessVerdict==='matched',different=result.businessVerdict==='mismatch';
+  const verdict=observe?'仅观察返回，未验证业务值':matched?'业务码符合预期':different?'业务码不符合预期':'业务码无法验证';
+  const heading=el('h2',(login?'当前账号':'匿名')+' · '+verdict,observe?'':matched?'passed':different?'failed':'warning');
+  if(result.httpVerdict==='mismatch'){
+    heading.className='failed';heading.textContent='HTTP 不符合预期 · '+verdict;
+  }
+  section.append(heading);
+  const actualHttp=result.actualHttp??'无响应';
+  const http=result.httpVerdict==='observed'?'仅记录，不作为通过条件':result.httpVerdict==='unavailable'?'无法获取':
+    '预期 '+result.expectedHttp+'，'+(result.httpVerdict==='matched'?'符合':'不符合');
+  section.append(el('p','HTTP '+actualHttp+' · '+http));
+  const display=result.actual===null?'无法核对':String(result.actual).startsWith('〈')?result.actual:JSON.stringify(result.actual);
+  if(!observing())section.append(el('p',(observe?'':('业务期望 '+JSON.stringify(result.expected)+' · '))+'实际 '+display+(result.actualType?'（'+result.actualType+'）':'')));
+  if(result.reason)section.append(el('p',result.reason,'muted'));
+  const pending=result.untestedIds.length,total=result.documented;
+  const summary=total?'本轮业务已测 '+(total-pending)+'/'+total+' · '+pending+' 项本轮未测。':'本轮未验证任何业务检查点。';
+  section.append(el('p','本次只请求了 '+target.baseUrl+sm.path+' 一次。'+summary+'不代表整个接口通过。','muted'));
+  if(login&&!observing())section.append(el('p','当前账号的返回不能证明其他状态。补测更多状态时，请在高级测试中配对已知状态的测试账号。','notice hint'));
+  if(!login&&smartLoginCase()&&total>2)section.append(el('p','有测试账号可再测登录 1 项，另 '+(total-2)+' 项需事先确认账号状态。','muted'));
+  smartMore(result.id,result.untestedIds);
+  $('smartPlan').hidden=$('smartLogin').hidden=true;
+  $('smartReport').hidden=false;
+  $('smartUnlock').hidden=observing()||total<2;
+  $('smartUnlock').textContent=login?(observe?'按确认的成功预期重测当前账号':'再次检查当前账号'):smartLoginCase()?'继续测登录 · 1 项':'如何准备测试账号？';
+  $('smartAgain').textContent=observing()?'返回观察设置':'重新测试匿名';
+  $('smartCard').scrollIntoView({block:'nearest'});
+}
+async function sendSmart(observe){
+  const pending=smartPending,sm=smartCandidate();
+  if(!pending||busy||!smartMode||!$('smartDialog').open||$('smartSend').disabled||
+    pending.rev!==revision||pending.dest!==envKey(target)||pending.plan!==smartPlan?.planId)return;
+  const {login}=pending,value=$('smartQuery').value;
+  if(observe&&!login&&!observing())return;
+  const payload={documents:batchDocs,planId:pending.plan,id:observing()?sm.specId:login?sm.loginId:sm.anonymousId,
+    mode:login?'login':'anonymous',authorized:true,baseUrl:target.baseUrl,confirmedOrigin:target.baseUrl,confirmExample:!observe};
+  if(target.id)payload.projectId=target.id;
+  if(!sm.ready||value!==smartSample()){payload.query=[value];payload.confirmQuery=true}
+  if(login){
+    if(!loginProject()||!observing()&&(!smartLast||value!==smartLast.value))return;
+    payload.credential=smartCredential();
+    payload.auth=target.auth;
+    if(payload.auth==='header')payload.header=target.header;
+  }
+  clearSmartDialog();batchLock(true);warn();
+  $('smartResult').replaceChildren(el('p','正在等待这次只读请求的结果…'));
+  $('smartReport').hidden=false;$('smartPlan').hidden=$('smartLogin').hidden=$('smartUnlock').hidden=true;
+  try{
+    const response=await post('smart/run',payload),result=await response.json();
+    if(revision!==pending.rev||pending.dest!==envKey(target)||pending.plan!==smartPlan?.planId)return;
+    if(result.id!==payload.id)throw Error('返回的检查点与本次请求不一致，结果未采用。');
+    $('smartResult').replaceChildren();
+    smartLast={value,credential:login&&!observing()?payload.credential:''};
+    $('smartToken').value=$('smartPreviewToken').value='';
+    smartResult(result,login,observe);
+  }catch(e){
+    $('smartResult').replaceChildren();
+    if(login&&!observing()){
+      $('smartReport').hidden=false;$('smartLogin').hidden=false;
+      $('smartUnlock').hidden=true;
+      $('smartToken').value='';$('smartLoginRun').disabled=true;
+      $('smartLoginHint').textContent='登录请求未取得可用报告，请核对临时凭据后重试。';
+      $('smartNeedToken').hidden=$('smartLoginRun').hidden=false;
+    }else{
+      $('smartPlan').hidden=false;$('smartReport').hidden=true;
+      if(!sm.ready)$('smartValue').value=value;
+    }
+    warn(e.message||'未收到完整结果，请核对本机服务。');
+  }finally{batchLock(false)}
+}
+$('smartSend').onclick=()=>sendSmart(observing());
+$('smartObserve').onclick=()=>sendSmart(true);
 function successFor(s){
   const matches=statePlan.scenarios.filter(x=>x.specId===s.specId&&x.role==='success');
   return matches.length===1?matches[0]:null;
@@ -1392,6 +1757,7 @@ $('scenarioDownload').onclick=()=>{
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);
 };
 window.addEventListener('pagehide',()=>{
+  discardSmart();
   discardStates();
   clearLogin();$('variables').value='';
   for(const r of runtime)r.input.value='';
@@ -1528,11 +1894,77 @@ $('download').onclick=()=>{
   link.download='api-report-'+stamp.slice(0,19).replaceAll(':','-')+'.json';
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);
 };
+// 只记录引导是否出现或被主动跳过，不记录文档、凭据、参数、项目或测试进度。
+function setupGuide(){
+  const key='api-guide-v1',guide=$('firstGuide'),toggle=$('guideToggle');
+  let open=true,highlight;
+  try{
+    open=localStorage.getItem(key)!=='off'&&sessionStorage.getItem(key)!=='seen';
+    if(open)sessionStorage.setItem(key,'seen');
+  }catch{} // 即使存储被禁用也允许使用和关闭。
+  function nextStep(){
+    if($('projectDrawer').open)return [1,'设置测试项目','项目地址只登记一次。先做匿名测试时可以暂不设置登录。'];
+    if($('smartDialog').open)return [3,'核对后再发送','确认地址、身份和参数；取消不会发送请求。'];
+    if(smartMode&&!$('smartReport').hidden){
+      if(!$('smartLogin').hidden)return [4,'决定是否再测登录','有短期测试凭据可继续，否则可以先跳过。两种操作都不会自动发送请求。','smartSkip'];
+      if(!$('smartResult').querySelector('h2'))return [4,'等待返回','正在等待本次请求完成。'];
+      if(observing())return [4,'查看观察结果','只记录这一次的返回，不判断业务是否正确。需要断言时打开高级测试。','advanced'];
+      if(!$('smartUnlock').hidden)return [4,'查看结果','先看业务码是否符合预期。需要验证登录时，再单独确认当前账号的请求。','smartUnlock'];
+      return [4,'查看结果','核对本次业务结果，未测项不计入通过。'];
+    }
+    if(smartMode&&smartCandidate()?.mode==='unavailable')return [3,'核对文档','请查看此接口缺少的条件，或进入高级测试逐项核对。','advanced'];
+    if(batchData&&!smartMode)return [3,'核对高级测试方案','只选择你要检查的内容，每次测试都需要单独授权。'];
+    if(!$('plan').hidden)return [3,'核对预览','这里是标准用例预览。要体验智能首测，请返回后选择接口说明文件。','edit'];
+    if(!target||smartMode&&needsLogin()&&!loginProject())return [1,'选择测试项目','点「项目设置」，选择已有项目或登记授权测试地址。地址只需设置一次，不要填生产地址。','project'];
+    if(!smartMode)return [2,'选择接口文档','点「选择 .md 文件」或拖入一份 GET 接口说明。平台先读文档，不会请求接口。','upload'];
+    if(!$('smartMissing').hidden&&!$('smartValue').value.trim())return [3,'补充测试值','只需填写提示的测试参数，随后核对本次请求。','smartValue'];
+    if(!$('smartPreviewLogin').hidden&&!$('smartPreviewToken').value.trim())return [3,'补充测试登录','文档要求登录，请使用测试环境的短期凭据，不要填账号密码。','smartPreviewToken'];
+    return [3,observing()?'观察一次返回':'开始智能测试','先打开请求预览。核对测试地址、身份和参数后，点确认才会发送一次只读请求。','smartRun'];
+  }
+  function update(){
+    if(highlight)highlight.removeAttribute('data-guide-next');
+    guide.hidden=!open;
+    toggle.setAttribute('aria-expanded',String(open));
+    if(!open)return;
+    const [step,title,copy,id]=nextStep();
+    $('guideStep').textContent=step+'/4';
+    if($('guideTitle').textContent!==title)$('guideTitle').textContent=title;
+    if($('guideText').textContent!==copy)$('guideText').textContent=copy;
+    highlight=id?$(id):null;
+    if(highlight)highlight.setAttribute('data-guide-next','');
+  }
+  function close(){
+    open=false;
+    try{localStorage.setItem(key,'off')}catch{}
+    const restore=guide.contains(document.activeElement);
+    update();
+    if(restore)toggle.focus({preventScroll:true});
+  }
+  toggle.disabled=false;
+  toggle.onclick=()=>{
+    if(open)return close();
+    open=true;update();
+    guide.scrollIntoView({block:'nearest'});
+  };
+  $('guideSkip').onclick=close;
+  document.addEventListener('keydown',e=>{
+    if(open&&e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open]')&&
+      !e.target.matches('input,textarea,select'))close();
+  });
+  const watch=new MutationObserver(update);
+  for(const id of ['projectDrawer','smartDialog','smartPanel','smartReport','smartLogin','smartUnlock','plan','advancedArea','smartRun','batchPlan','scenarioPlan']){
+    watch.observe($(id),{attributes:true,attributeFilter:['hidden','open','disabled']});
+  }
+  for(const id of ['batchTargetName','smartResult'])watch.observe($(id),{childList:true});
+  update();
+}
+
 (async()=>{
   try{
     const res=await fetch('/api/config');
     if(!res.ok)throw Error();
     config=await res.json();
+    setupGuide();
     $('local').replaceChildren(el('span','','dot'),document.createTextNode('本机服务已连接'));
     $('base').add(new Option('本地演示服务',config.demo));
     config.targets.forEach(s=>$('base').add(new Option(s,s)));

@@ -45,6 +45,8 @@ test('Chromium：真实本机规格表导入、项目会话、选择与重导、
   p.on('request',r=>{if(r.method()==='POST')posts.push([new URL(r.url()).pathname,r.postDataJSON()])});
   const upload=async markdown=>{
     await p.setInputFiles('#file',Array.isArray(markdown)?markdown.map(file):file(markdown));
+    await p.waitForSelector('#upload:enabled');
+    if(await p.isVisible('#advanced'))await p.click('#advanced');
     await p.waitForSelector('#batchEditor:enabled');
     await p.waitForSelector('#batchPlan');
   };
@@ -141,6 +143,8 @@ test('Chromium：真实本机规格表导入、项目会话、选择与重导、
   assert.equal(calls.length,5);
   await p.click('#leaveBatch');
   await p.click('#batchExample');
+  await p.waitForSelector('#upload:enabled');
+  if(await p.isVisible('#advanced'))await p.click('#advanced');
   await p.waitForSelector('#batchEditor:enabled');
   assert.equal(await p.textContent('#batchIssues'),'');
   await p.fill('[data-query]','sample');

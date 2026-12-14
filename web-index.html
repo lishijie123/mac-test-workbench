@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web UI 测试 · 自动化测试工作台</title>
+<style nonce="APP_NONCE">
+:root{color-scheme:light;--ink:#172f42;--dim:#546a79;--line:#d9e2e8;--brand:#076556;--red:#a1312c;--tint:#e6f5ef}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#f3f6f8;font:15px/1.6 system-ui,"PingFang SC",sans-serif}
+header,main{max-width:1160px;padding:22px 28px 0;margin:auto}header,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding-top:34px;justify-content:space-between}h1,h2,p{margin:0}h1{font-size:30px;font-weight:680;letter-spacing:-1px}h2{font-size:18px}
+small,.muted,summary{color:var(--dim);font-size:14px}summary{cursor:pointer}details[open] summary{margin-bottom:10px}
+.tag{background:var(--tint);color:var(--brand);border-radius:100px;padding:5px 14px;font-size:13px;font-weight:650}
+main{display:grid;gap:18px;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);padding-bottom:42px}
+section,fieldset{margin:0;border:1px solid var(--line);border-radius:18px;padding:22px;background:#fff;min-width:0}
+fieldset>*,section>*{margin-bottom:14px}fieldset>:last-child,section>:last-child{margin-bottom:0}
+button,input,textarea,select{font:inherit}button,select{border-radius:9px;border:1px solid #c9d6df;color:var(--ink);background:white;padding:9px 14px}
+button{cursor:pointer;font-weight:600;transition:background .12s}button:not(:disabled):hover{background:#edf5f4}button:disabled{opacity:.54;cursor:not-allowed}
+button.primary{background:var(--brand);border-color:var(--brand);color:#fff;flex:1}button.primary:not(:disabled):hover{background:#004e41}
+button.emph{padding:8px 12px;background:#eef6f4;color:var(--brand);border-color:#c9e4dc}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #6fcfbb;outline-offset:2px}
+select,textarea{width:100%;display:block;margin-top:6px}textarea{resize:vertical;border:1px solid #cad7de;border-radius:10px;background:#f8fafb;padding:14px;font:14px/1.7 ui-monospace,Menlo,monospace;color:#162f42}
+label{display:block}input[type=checkbox]{width:17px;height:17px;vertical-align:-3px;margin:0 6px 0 0;accent-color:var(--brand)}
+#preview{max-height:340px;overflow:auto;overflow-wrap:anywhere}article{border-top:1px solid var(--line);padding:13px 0;overflow-wrap:anywhere}
+article:last-child{padding-bottom:0}ol{margin:7px 0 0;padding-left:26px;color:var(--dim);font-size:14px}
+.warn{background:#fff6e7;color:#85500a;border-radius:9px;padding:10px 12px;font-size:14px}
+#report{grid-column:1/-1}.bad{color:var(--red)}.ok{color:var(--brand)}.blocked{color:#925008}
+#message,#notice,#stage{overflow-wrap:anywhere}progress{width:100%;height:7px;accent-color:var(--brand)}
+#results details{margin-top:8px}#results button{font-size:13px;margin-top:8px;padding:6px 10px}.push{margin-left:auto}
+#options{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px}
+[hidden]{display:none!important}@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}main,header{padding:16px}fieldset,section{padding:16px}h1{font-size:26px}}
+</style>
+</head>
+<body>
+<header><div><small>自动化测试工作台</small><h1>Web UI 测试</h1></div><span class="tag" id="state">正在连接本机</span></header>
+<main>
+<fieldset id="source" disabled>
+<h2>1　导入网页用例</h2>
+<div class="row"><button id="pick">导入 Markdown</button><input type="file" accept=".md,.markdown,text/markdown" id="file" hidden><button id="sample">试用本机示例</button></div>
+<textarea rows="10" id="md" aria-label="Markdown 用例" spellcheck="false" autocomplete="off" placeholder="粘贴 Markdown，或试用本机示例。&#10;&#10;## 首页检查&#10;1. 打开 /&#10;2. 断言可见 text:任务清单"></textarea>
+<div class="row"><button id="parse" class="emph">解析并预览</button><small>仅解析，不打开测试网页</small></div>
+<p id="message" role="status" class="muted">每批最多 20 条，每条最多 30 步。</p>
+<div id="preview"></div>
+</fieldset>
+<fieldset id="settings" disabled>
+<h2>2　核对环境并运行</h2>
+<label>测试环境<select id="target"></select></label>
+<details><summary>添加测试环境 / 使用变量</summary>
+<p class="muted">启动时加上 <code>--target https://qa.example.com</code>，文档里只写站内路径。填写步骤可用 <code>{{name}}</code>。变量不会写入报告，请勿输入真实密码。</p>
+<textarea id="variables" rows="2" aria-label="本次测试变量" spellcheck="false" autocomplete="off" placeholder='{"name":"示例任务"}'></textarea>
+</details>
+<div id="options">
+<label><input type="checkbox" id="authorized">我有权测试所选环境，已核对用例</label>
+<label><input type="checkbox" id="action">允许填写和点击，可能修改测试数据</label>
+<label><input type="checkbox" id="capture">保存每条用例结束时的页面截图</label>
+<label><input type="checkbox" id="video" disabled>同时录制浏览器页面视频</label>
+</div>
+<p class="warn">只用测试账号。截图和录屏可能包含页面上的敏感信息。请在下次运行或关闭服务前下载。</p>
+<div class="row"><button id="run" class="primary" disabled>开始测试</button></div>
+<p class="muted" id="why" aria-live="polite">先导入 Markdown 用例。</p>
+</fieldset>
+<section id="report">
+<div class="row"><h2>3　测试结果</h2><button class="push" id="stop" hidden>停止测试</button></div>
+<p class="muted" id="stage" role="status">尚未运行。完成后在这里查看每条用例的结果和证据。</p>
+<progress id="progress" value="0" max="1" hidden aria-label="测试进度"></progress>
+<p class="bad" id="notice" role="alert" hidden></p>
+<div id="results"></div>
+</section>
+</main>
+<script nonce="APP_NONCE">
+'use strict';
+const $=id=>document.getElementById(id);
+const make=(tag,text,cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
+const states={passed:'通过',failed:'未通过',blocked:'已拦截',error:'执行错误'};
+const actions={goto:'打开',fill:'填写',click:'点击',assertText:'断言文本',assertVisible:'断言可见',assertUrl:'断言网址'};
+let config,plan,controller,revision=0;
+const selected=()=>Array.from($('preview').querySelectorAll('input:checked'),el=>Number(el.value));
+function update(){
+  const ids=selected(),needs=ids.some(i=>plan.cases[i].steps.some(s=>s.action==='click'||s.action==='fill'));
+  const reason=controller?'正在测试，请勿重复操作。':!plan?'请先解析文档。':plan.issues.length?'文档中有未识别的内容，请修正后再解析。':
+    !ids.length?'请至少选择一条用例。':!$('authorized').checked?'请确认有权测试所选环境。':needs&&!$('action').checked?'选中的用例需要允许填写和点击。':'';
+  $('run').disabled=!!reason;
+  $('run').textContent=ids.length?'开始测试（'+ids.length+' 条）':'开始测试';
+  $('why').textContent=reason||'本次仅运行已勾选的用例，不自动重试。';
+  $('video').disabled=!$('capture').checked;
+  if ($('video').disabled) $('video').checked=false;
+}
+function reset(){
+  for(const id of ['authorized','action','capture','video']) $(id).checked=false;
+  update();
+}
+function invalidate(){
+  revision++; plan=undefined; $('preview').replaceChildren(); $('message').className='muted';
+  $('message').textContent='内容已变更，请重新解析。'; reset();
+}
+function notify(message){
+  $('notice').hidden=!message; $('notice').textContent=message||'';
+}
+async function api(name,data,signal){
+  const r=await fetch('/api/'+name,{method:'POST',headers:{'Content-Type':'application/json','X-Web-Session':config.secret},body:JSON.stringify(data),signal});
+  if(!r.ok) throw new Error((await r.json()).error||'请求失败。');
+  return r;
+}
+function preview(){
+  $('preview').replaceChildren();
+  $('message').className=plan.issues.length?'bad':'ok';
+  $('message').textContent=plan.issues.length?'未完整识别，整批不会运行。':'已识别 '+plan.cases.length+' 条用例，请检查步骤。';
+  for(const issue of plan.issues) $('preview').append(make('p','第 '+issue.line+' 行：'+issue.message,'bad'));
+  if(plan.issues.length) return;
+  plan.cases.forEach((c,i)=>{
+    const card=make('article',''),label=make('label',''),check=make('input','');
+    check.type='checkbox';check.value=i;check.checked=true;
+    check.onchange=reset;label.append(check,make('strong',c.name));
+    const list=make('ol','');
+    for(const s of c.steps){
+      const locator=s.locator;
+      const where=locator?[locator.kind,locator.role,locator.value].filter(Boolean).join(':'):s.path;
+      list.append(make('li',actions[s.action]+' '+where+(s.action==='assertText'?' = '+s.value:s.action==='fill'?'（已隐藏填写值）':'')));
+    }
+    card.append(label,list);$('preview').append(card);
+  });
+}
+async function parse(){
+  invalidate();
+  const at=revision; $('message').textContent='解析中…';
+  try{
+    const response=await api('parse',{markdown:$('md').value});
+    const result=await response.json(); if(revision!==at)return;
+    plan=result;preview();update();
+  } catch(e){if(revision===at){$('message').textContent=e.message;$('message').className='bad';}}
+}
+$('md').oninput=invalidate;
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const f=$('file').files[0];$('file').value='';if(!f)return;
+  invalidate();const at=revision;
+  try{
+    if (f.size>512*1024) throw new Error('文件大于 512 KB，请先拆分。');
+    const text=await f.text(); if(at!==revision)return;
+    $('md').value=text; $('variables').value='';await parse();
+  }catch(e){if(at===revision){$('message').textContent=e.message;$('message').className='bad';}}
+};
+$('sample').onclick=()=>{ $('target').value=config.demo;$('variables').value='';$('md').value=config.sample;parse(); };
+$('parse').onclick=parse;
+$('target').onchange=()=>{$('variables').value='';reset();};
+$('variables').oninput=reset;
+$('options').onchange=update;
+$('stop').onclick=()=>{controller?.abort();$('stop').disabled=true;};
+function showResult(result,i){
+  const card=make('article',''),row=make('div','','row'),status=result.status;
+  row.append(make('strong',states[status],status==='passed'?'ok':status==='blocked'?'blocked':'bad'),make('b',result.name),make('small',result.durationMs+' ms','push'));
+  card.append(row);
+  if(result.message)card.append(make('p',result.message));
+  if(result.checks?.length){
+    const details=make('details',''),list=make('ol','');
+    details.open=status!=='passed';
+    details.append(make('summary','查看步骤结果'));
+    for(const step of result.checks) list.append(make('li',(step.passed?'通过 · ':'未通过 · ')+step.label, step.passed?'':'bad'));
+    details.append(list);card.append(details);
+  }
+  const links=make('div','','row');
+  for(const [kind,id] of Object.entries(result.artifacts||{})){
+    const photo=kind==='screenshot';
+    const btn=make('button',photo?'下载截图':'下载录屏');
+    btn.onclick=async()=>{
+      btn.disabled=true;
+      try{
+        const blob=await(await api('download',{id})).blob();
+        const href=URL.createObjectURL(blob),a=make('a',''); a.href=href;a.download='web-'+(i+1)+(photo?'.png':'.webm');document.body.append(a);a.click();a.remove();
+        setTimeout(()=>URL.revokeObjectURL(href),60000);
+      }catch(e){notify(e.message);}finally{btn.disabled=false;}
+    };
+    links.append(btn);
+  }
+  card.append(links);$('results').append(card);
+}
+$('run').onclick=async()=>{
+  if(controller||$('run').disabled)return;
+  let variables;
+  try{variables=JSON.parse($('variables').value.trim()||'{}');}
+  catch{$('why').textContent='变量 JSON 格式不正确。';return;}
+  const selection=selected(),baseUrl=$('target').value,captureEvidence=$('capture').checked,recordVideo=$('video').checked;
+  const payload={markdown:$('md').value,selection,baseUrl,variables,captureEvidence,recordVideo,authorized:$('authorized').checked,allowAction:$('action').checked};
+  controller=new AbortController();const signal=controller.signal;
+  $('settings').disabled=$('source').disabled=true;
+  $('stop').hidden=$('stop').disabled=false;
+  $('progress').hidden=false;$('progress').max=selection.length;$('progress').value=0;
+  const environment=(baseUrl===config.demo?'本机示例':'指定环境')+' · '+baseUrl;
+  $('stage').textContent=environment+' · 正在启动浏览器…';notify('');
+  $('results').replaceChildren();
+  reset();
+  const started=Date.now();
+  const tick=()=>{ $('why').textContent='正在运行 · 已处理 '+$('progress').value+'/'+selection.length+' 条 · 已用 '+Math.floor((Date.now()-started)/1000)+' 秒'; };
+  tick();const timer=setInterval(tick,1000);
+  try{
+    const r=await api('run',payload,signal),stream=r.body.getReader(),decoder=new TextDecoder();
+    let buffer='',count=0,summary;
+    while(true){
+      const {done,value}=await stream.read();
+      buffer+=decoder.decode(value,{stream:!done});
+      const lines=buffer.split('\n');buffer=lines.pop();
+      for(const line of lines){
+        if(!line)continue;
+        const {type,data}=JSON.parse(line);
+        if(type==='error')throw new Error(data);
+        if(type==='start')$('stage').textContent=environment+' · 共 '+data.total+' 条，等待第一条结果…';
+        if(type==='progress'){
+          $('progress').value=data.completed;
+          $('stage').textContent=environment+' · '+data.completed+'/'+selection.length+' · '+data.name+'：'+states[data.status];
+        }
+        if(type==='result'){
+          showResult(data,count++);
+          if((captureEvidence && !data.artifacts?.screenshot) || (recordVideo && !data.artifacts?.video))notify('部分证据未生成。请查看用例结果，没有实际文件时不会提供下载。');
+        }
+        if(type==='summary')summary=data;
+      }
+      if(done)break;
+    }
+    if(!summary||count!==selection.length||buffer) throw new Error('未收到完整结果。');
+    $('stage').textContent=environment+' · 共 '+summary.total+' 条：通过 '+summary.passed+'，未通过 '+summary.failed+'，已拦截 '+summary.blocked+'，执行错误 '+summary.error;
+    $('progress').value=count;
+  }catch(e){
+    $('stage').textContent=environment+' · '+(signal.aborted?'已请求停止，已发生的操作不会撤销。':'本批未完成，请核实已执行的操作后再重试。');
+    if(!signal.aborted){notify(e.message);controller.abort();}
+  }finally{
+    clearInterval(timer);controller=undefined;
+    $('source').disabled=$('settings').disabled=false;
+    $('stop').hidden=true;
+    $('variables').value='';
+    reset();
+  }
+};
+async function init(){
+  try{
+    const r=await fetch('/api/config');
+    if(!r.ok)throw new Error();
+    config=await r.json();
+    $('target').add(new Option('本机示例 · '+config.demo,config.demo));
+    for(const url of config.targets)$('target').add(new Option(url,url));
+    $('state').textContent='本机服务已连接';
+    $('source').disabled=$('settings').disabled=false;
+    reset();
+  }catch{$('state').textContent='未连接';notify('无法连接本机服务，请确认工作台仍在运行后刷新。');}
+}
+init();
+</script>
+</body>
+</html>
+

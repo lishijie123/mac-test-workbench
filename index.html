@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>接口试验台 · Markdown 自动化测试</title>
+<style nonce="APP_NONCE">
+:root{--ink:#17243b;--muted:#596b7c;--line:#dce4e9;--brand:#095d54;--pale:#e3f4ee;--bad:#ac352a;--blue:#275ea1;--gold:#995312;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif}button,select,input,textarea{font:inherit;color:inherit}button,select,.upload{cursor:pointer;background:white;border:1px solid #cdd8e0;border-radius:9px;padding:9px 16px;font-weight:600}button:hover,.upload:hover{background:#f0f6f7;border-color:#aec0ca}button.primary{background:var(--brand);border-color:var(--brand);color:#fff}button.primary:hover{background:#074d46}button:disabled,.disabled{opacity:.45;cursor:not-allowed;pointer-events:none}button.link{border:none;padding:2px;background:transparent;color:var(--brand)}:focus-visible{outline:3px solid #56af99;outline-offset:3px}h1,h2,h3,p,pre{margin:0}h1{font-size:clamp(23px,3vw,32px);letter-spacing:-.7px;line-height:1.4}h2{font-size:19px}h3{font-size:16px}p{overflow-wrap:anywhere}small,.muted{font-size:13px;color:var(--muted)}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.between{justify-content:space-between}.gap{margin-top:16px}.smallgap{margin-top:8px}.wrap{max-width:1130px;margin:auto;padding:0 24px}.top{background:#fff;border-bottom:1px solid var(--line)}.top .wrap{height:68px}.logo{display:inline-grid;place-items:center;width:34px;height:34px;background:var(--brand);color:white;border-radius:10px;font:bold 17px var(--mono)}.brand{font-size:18px;font-weight:700}.local{color:var(--brand);font-size:13px}.dot{background:#139776;width:7px;height:7px;display:inline-block;border-radius:50%;margin-right:7px}.intro{margin:36px 0 24px}.eyebrow,.verb,.tag{font:600 12px/1.5 var(--mono);letter-spacing:.04em}.eyebrow{color:var(--brand);margin-bottom:7px}.card{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 16px #12384a04;padding:24px;min-width:0}.step{font-size:13px;color:var(--brand);padding:4px 8px;border-radius:7px;background:var(--pale);font-family:var(--mono)}.import{margin-bottom:18px}.import.drag{outline:3px dashed #24937f}.upload{display:inline-flex;align-items:center;gap:8px}.input{background:#f9fbfc;border-radius:10px;border:1px solid #d0dbe1;padding:13px;width:100%;display:block}textarea{resize:vertical;font:14px/1.65 var(--mono);min-height:94px}#md{min-height:235px}#md::placeholder{color:#758a9c}select{width:100%;text-overflow:ellipsis;min-width:0;font-weight:500}.layout{display:grid;grid-template-columns:minmax(0,1fr) 345px;gap:18px;align-items:start}.check{display:flex;gap:9px;align-items:flex-start;cursor:pointer}input[type=checkbox]{accent-color:var(--brand);width:17px;height:17px;margin:4px 0 0;flex:none}.fields{display:grid;gap:17px}.field{display:grid;gap:6px;min-width:0}.field>span,.field>label{font-weight:600;font-size:14px}.case,.entry{border-top:1px solid var(--line);padding:14px 0;display:flex;gap:11px;align-items:flex-start}.case:last-child,.entry:last-child{padding-bottom:0}.case label{flex:1;cursor:pointer}.case b,summary,code,pre{overflow-wrap:anywhere;word-break:break-word}.casecontent{min-width:0;flex:1}.verb,.tag{padding:3px 7px;border-radius:5px;background:#edf4ff;color:var(--blue)}.verb.write,.blocked,.warning{background:#fff3df;color:var(--gold)}.passed{background:var(--pale);color:var(--brand)}.failed,.error,.danger{background:#ffedec;color:var(--bad)}.notice{padding:11px 14px;border-radius:9px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}pre{font:13px/1.65 var(--mono);padding:12px;border-radius:8px;background:#f3f6f8;white-space:pre-wrap;max-height:300px;overflow:auto}code{font:14px/1.6 var(--mono)}.rule{border-top:1px solid var(--line);padding-top:14px}.wide{width:100%}.entry{display:block}.entry summary{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.entry summary:after{content:"展开 ›";font-size:13px;color:var(--brand)}.entry[open] summary:after{content:"收起"} .entry strong{margin-right:auto}.entry p,.entry pre{margin-top:8px}progress{display:block;width:100%;height:7px;accent-color:var(--brand)}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.metrics div{border-radius:10px;padding:14px 16px;font-size:13px}.metrics b{font-size:25px;display:block}.foot{text-align:center;padding:24px 0 42px}.hint{background:#eff5f7;color:#3e5468}.only{white-space:nowrap}.menu{max-width:100%}#alert{position:sticky;top:6px;z-index:1;margin-bottom:14px;border:1px solid #f4beba}#report{scroll-margin-top:12px} [hidden]{display:none!important}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.wrap{padding:0 16px}.intro{margin:24px 0 18px}.card{padding:18px}.top .wrap{height:60px}.row{gap:10px}.metrics div{padding:10px}.metrics{gap:6px}}
+@media(max-width:480px){body{font-size:14px}.wrap{padding:0 12px}.card{padding:15px}.local{font-size:12px}.brand{font-size:16px}h2{font-size:17px}.actions{width:100%}.actions button,.actions .upload{flex:1;justify-content:center;padding:9px 8px}#parse{width:100%}textarea,select{font-size:16px}.metrics b{font-size:21px}.metrics div{padding:8px}.case .row{gap:6px}}
+.specRow{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.specRow small{display:block;margin-left:26px}#spec>p{overflow-wrap:anywhere}#spec{padding:16px;background:#f7faf9;border:1px solid #dce4e9;border-radius:12px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap row between"><div class="row brand"><span class="logo">/✓</span>接口试验台</div><span class="local" id="local">正在连接本机…</span></div></header>
+<main class="wrap">
+<section class="intro">
+<p class="eyebrow">MARKDOWN / API TEST</p>
+<h1>从接口文档到测试报告</h1>
+<p class="muted smallgap">导入 Markdown，核对请求，再向指定的测试环境发送。解析时不会调用接口。</p>
+</section>
+<div id="alert" class="notice danger" role="alert" hidden></div>
+<section class="card import" id="source">
+<div class="row between"><div class="row"><b class="step">01</b><h2>导入文档</h2><span class="muted" id="filename"></span></div>
+<div class="row actions" id="imports">
+<input type="file" id="file" accept=".md,.markdown,text/markdown,text/plain" hidden>
+<button id="upload" disabled>选择 .md 文件</button><button id="sample" disabled>使用本地示例</button>
+</div>
+<button id="edit" class="link" hidden>修改文档</button>
+</div>
+<div id="editor">
+<textarea id="md" class="input gap" spellcheck="false" autocomplete="off" aria-label="Markdown 接口文档" placeholder="在这里粘贴文档，或把 .md 文件拖到此处。&#10;&#10;## 服务健康检查&#10;- 请求：GET /health&#10;- 预期状态码：200&#10;- JSON 断言：{&quot;ok&quot;:true}"></textarea>
+<div class="row between gap"><span id="size" class="muted">UTF-8 · 最大 512 KB · 最多 50 条用例</span><button class="primary" id="parse" disabled>解析并预览 →</button></div>
+</div>
+</section>
+<div class="layout" id="plan" hidden>
+<section class="card">
+<div class="row between"><div class="row"><b class="step">02</b><h2>核对用例</h2></div><small id="format"></small></div>
+<div id="spec" class="gap" hidden></div>
+<div class="notice warning gap" id="issues" hidden></div>
+<div class="notice warning gap" id="notices" hidden></div>
+<div class="row between gap"><label class="check"><input type="checkbox" id="all">全选</label><span id="count" class="muted"></span></div>
+<div id="cases" class="smallgap"></div>
+</section>
+<section class="card fields">
+<div class="row"><b class="step">03</b><h2>选择环境并执行</h2></div>
+<div class="field"><label for="base">测试地址</label><select id="base"><option value="">请选择测试环境</option></select>
+<small id="targetHint">通过启动参数 --target 添加授权地址。</small></div>
+<div id="runtime" hidden></div>
+<details id="settings"><summary>变量与超时设置</summary>
+<div class="field smallgap"><label for="variables">初始变量（JSON 对象）</label>
+<textarea class="input" rows="3" id="variables" spellcheck="false" autocomplete="off" placeholder='{"token":"测试令牌"}'></textarea>
+<small>在文档里用 {{token}} 引用。变量仅在内存中处理，会随引用它的请求发给所选环境。切换环境时清空。</small></div>
+<div class="field smallgap"><label for="timeout">单次超时</label><select id="timeout"><option value="2000">2 秒</option><option value="5000" selected>5 秒</option><option value="10000">10 秒</option><option value="30000">30 秒</option></select></div>
+</details>
+<label class="check rule"><input type="checkbox" id="auth"><span>我已获授权测试所选环境，并核对了请求内容。</span></label>
+<label class="check"><input type="checkbox" id="write"><span>允许本次发送写请求<br><small>POST、PUT、PATCH、DELETE 可能改变数据，默认拦截。</small></span></label>
+<p class="notice hint" id="note"></p>
+<button id="run" class="primary wide" disabled>开始测试</button>
+<small>按文档顺序逐条执行。测试中请勿刷新，离开页面不会撤销已发请求。</small>
+</section>
+</div>
+<section class="card gap" id="report" hidden>
+<div class="row between"><div class="row"><h2>测试报告</h2><small aria-live="polite" id="progress"></small></div><button id="download" disabled>下载精简报告 · JSON</button></div>
+<div class="muted smallgap" id="when"></div>
+<progress class="gap" id="bar" max="1" value="0"></progress>
+<div class="metrics gap" id="stats"></div>
+<div class="row between gap"><label class="check"><input id="failedOnly" type="checkbox">只看未通过</label><button id="retry" disabled>重跑失败的只读用例</button></div>
+<p id="retryHint" class="muted smallgap"></p>
+<p class="muted smallgap">展开任一用例即可下载结果证据图（根据执行结果生成，不是界面截图或录屏）。</p>
+<div class="smallgap" id="entries"></div>
+<p class="muted gap">下载文件只保留用例序号、方法、状态、耗时和断言结果，不含地址、令牌、请求或响应正文。</p>
+</section>
+<footer class="muted foot">仅本机运行 · 不上传到云端解析 · 不执行文档中的脚本</footer>
+</main>
+<script nonce="APP_NONCE">
+'use strict';
+const $ = id => document.getElementById(id);
+function el(tag, text='', cls='') {
+  const e=document.createElement(tag);
+  e.textContent=text;
+  e.className=cls;
+  return e;
+}
+const pretty = x => JSON.stringify(x,null,2);
+const readOnly = c => ['GET','HEAD'].includes(c.method);
+const labels = {passed:'通过',failed:'断言失败',blocked:'已拦截',error:'请求错误'};
+let config, draft, cases=[], issues=[], boxes=[], busy=false, results=[], lastUrl='', complete=false, stamp='';
+const selected = () => boxes.flatMap((b,i)=> b.checked ? [i] : []);
+function warn(msg='') {
+  $('alert').textContent=msg;
+  $('alert').hidden=!msg;
+  if(msg) $('alert').scrollIntoView({block:'nearest'});
+}
+async function post(path,data) {
+  const res=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-MD-Session':config.secret},body:JSON.stringify(data)});
+  if(!res.ok) throw Error((await res.json()).error || '本机服务不可用。');
+  return res;
+}
+function resetPermission(){
+  $('auth').checked=$('write').checked=false;
+}
+let specOptions, runtime=[], choices=[];
+function missingValues(){return runtime.some(v=>!v.input.value.trim())}
+function clearSpec(){
+  runtime=[]; choices=[]; specOptions=undefined;
+  $('spec').replaceChildren();$('spec').hidden=true;
+  $('runtime').replaceChildren();$('runtime').hidden=true;
+  $('variables').parentElement.hidden=false;
+}
+function renderSpec(spec){
+  clearSpec();
+  const root=$('spec');root.hidden=false;
+  $('variables').parentElement.hidden=true;
+  root.append(el('b','识别 1 个接口 · 待补充 1 · 可执行 0 · 未发请求'),el('p','第 '+spec.line+' 行 · '+spec.method+' '+spec.path,'smallgap'),
+    el('small','查询参数：'+spec.query.join('、')+' · '+(spec.login?'需要登录':'无需登录')+'。示例不是断言，不会自动填入值。'));
+  const panel=el('div','','gap');root.append(panel);
+  function input(parent,label,placeholder='',type='text'){
+    const wrap=el('label',label,'field smallgap'), control=el('input','','input');
+    control.type=type;control.placeholder=placeholder;control.autocomplete='off';control.spellcheck=false;
+    wrap.append(control);parent.append(wrap);return control;
+  }
+  function select(parent,label,options){
+    const wrap=el('label',label,'field smallgap'), control=el('select');
+    options.forEach(([v,n])=>control.add(new Option(n,v)));wrap.append(control);parent.append(wrap);return control;
+  }
+  const status=input(panel,'预期 HTTP 状态码','请填写三位数，例如 200');
+  status.maxLength=3;status.inputMode='numeric';
+  let auth, header;
+  if(spec.login){
+    auth=select(panel,'登录方式',[['','请选择'],['bearer','Authorization：Bearer + 令牌'],['header','自定义请求头（含 Cookie）']]);
+    header=input(panel,'登录头名称','请填写头名称，不填凭据');
+    header.parentElement.hidden=true;
+    auth.onchange=()=>{header.parentElement.hidden=auth.value!=='header'};
+  }
+  const count=el('b','','gap');
+  panel.append(el('p','响应字段 · 只检查勾选项','gap'),el('small','请核对建议路径。类型或存在检查不代表业务值正确。'),el('p'),count);
+  for(const field of spec.fields){
+    const row=el('div','','specRow'), title=el('label','','check'), on=el('input');
+    on.type='checkbox';
+    title.append(on,el('span','第 '+field.line+' 行 · '+field.name+' · '+field.type+(field.path?'':' · 示例无唯一路径，请核对')));
+    row.append(title,el('small',field.description));
+    const settings=el('div');
+    const path=input(settings,'响应字段路径','请补全点路径，末段为 '+field.name);
+    path.value=field.path;
+    const options=[['exists','存在（允许 null）'],['type','类型为 '+field.type]];
+    if(!['object','array'].includes(field.type))options.push(['equals','值等于（'+field.type+'）']);
+    const kind=select(settings,'检查方式',options);
+    const value=input(settings,'预期值',field.type==='string'?'按原文比较，无需加引号':'请输入 '+field.type+' 值');
+    kind.onchange=()=>{value.parentElement.hidden=kind.value!=='equals'};
+    kind.onchange();settings.hidden=true;row.append(settings);panel.append(row);
+    on.onchange=()=>{settings.hidden=!on.checked;updateCount()};
+    choices.push({field,on,path,kind,value});
+  }
+  function updateCount(){count.textContent='已选 '+choices.filter(r=>r.on.checked).length+' / '+choices.length+' 个字段'}
+  updateCount();
+  const apply=el('button','核对并生成预览','primary gap');
+  const change=el('button','调整检查项','link smallgap');change.hidden=true;
+  const headerLabel=root.firstElementChild;
+  apply.onclick=async()=>{
+    if(busy)return;
+    const options={status:/^\d{3}$/.test(status.value)?Number(status.value):null,
+      checks:choices.filter(r=>r.on.checked).map(r=>({line:r.field.line,path:r.path.value.trim(),kind:r.kind.value,
+        ...(r.kind.value==='equals'?{value:r.value.value}:{})}))};
+    if(spec.login){options.auth=auth.value;if(auth.value==='header')options.header=header.value.trim()}
+    warn(); lock(true); const controls=panel.querySelectorAll('input,select,button');controls.forEach(e=>e.disabled=true);
+    try{
+      const result=await (await post('parse',{markdown:draft,specOptions:options})).json();
+      issues=result.issues;
+      if(issues.length || result.cases.length!==1)return warn(issues.map(v=>'第 '+v.line+' 行：'+v.message).join('；') || '未生成用例。');
+      specOptions=options;cases=result.cases;boxes=[];
+      $('issues').hidden=true; $('cases').replaceChildren(); cases.forEach(showCase);
+      panel.hidden=true;change.hidden=false;
+      headerLabel.textContent='已核对 1 个接口 · 已选 '+options.checks.length+' / '+choices.length+' 个响应字段';
+      const box=$('runtime');box.hidden=false;
+      box.replaceChildren(el('small','先选环境再填写，仅本次使用。切换环境将清空。'));
+      runtime=spec.query.map((key,i)=>({key:'specQuery'+i,input:input(box,'查询参数 · '+key,'填实际值，不用 URL 编码')}));
+      if(spec.login)runtime.push({key:'specCredential',input:input(box,options.auth==='bearer'?'测试令牌（不带 Bearer）':'测试登录头的完整值','仅限授权测试凭据','password')});
+      for(const r of runtime)r.input.oninput=()=>{resetPermission();refresh()};
+      $('base').value='';updateEnvironment();$('base').focus();
+    }catch(e){warn(e.message)}
+    finally{controls.forEach(e=>e.disabled=false);lock(false)}
+  };
+  change.onclick=()=>{
+    if(busy)return;
+    headerLabel.textContent='待补充 1 · 可执行 0';
+    specOptions=undefined;cases=[];boxes=[];runtime=[];results=[];complete=false;
+    $('cases').replaceChildren();$('runtime').replaceChildren();$('runtime').hidden=$('report').hidden=true;
+    panel.hidden=false;change.hidden=true;resetPermission();refresh();warn();
+  };
+  panel.append(apply);root.append(change);
+}
+
+function refresh(){
+  const selection=selected();
+  const writes=selection.filter(i=>!readOnly(cases[i])).length;
+  const count=selection.length;
+  $('count').textContent='已选 '+count+' / '+cases.length+' 条 · '+writes+' 条写请求';
+  $('all').checked=!!count && count===cases.length;
+  $('all').indeterminate=count>0 && count<cases.length;
+  $('all').disabled=busy || !cases.length;
+  $('write').disabled=busy || !writes;
+  if(!writes) $('write').checked=false;
+  $('run').textContent=busy?'执行中…':'开始测试 · '+count+' 条';
+  $('run').disabled=busy || missingValues() || !count || !draft || issues.length>0 || !$('base').value || !$('auth').checked;
+  $('note').textContent=!$('spec').hidden && !specOptions?'请先完成左侧的规格核对。':issues.length?'请先修改文档中标注的问题。':!count?'至少选择一条用例。':!$('base').value?'选择本地演示，或在启动时添加你的测试地址。':missingValues()?'待补充：请填写查询参数和所需凭据。':writes && !$('write').checked?'将拦截 '+writes+' 条写请求，依赖它们的用例也可能被拦截。':'请求将发送至 '+$('base').value;
+  $('note').className='notice '+(issues.length || writes && !$('write').checked?'warning':'hint');
+  $('retry').disabled=busy || missingValues() || !complete || lastUrl!==$('base').value || !$('auth').checked || !retryIndices().length;
+  $('download').disabled=busy || !complete;
+}
+function lock(state){
+  busy=state;
+  runtime.forEach(r=>r.input.disabled=state || !$('base').value);
+  for(const b of $('spec').querySelectorAll('button'))b.disabled=state;
+  for(const id of ['edit','base','auth','variables','timeout']) $(id).disabled=state;
+  boxes.forEach(box=>box.disabled=state);
+  refresh();
+}
+function updateEnvironment(){
+  resetPermission();
+  $('variables').value='';
+  const url=$('base').value;
+  for(const r of runtime){r.input.value='';r.input.disabled=!url}
+  $('targetHint').textContent=!url?'启动时用 --target 添加其他地址。':url===config.demo?'本机演示服务 · '+url:'指定测试环境 · '+url;
+  refresh();
+}
+function showCase(c,i){
+  const box=el('input');box.type='checkbox';box.checked=true;box.id='case'+i;
+  box.onchange=()=>{resetPermission();refresh()};
+  boxes.push(box);
+  const line=el('div','','case'), body=el('div','','casecontent');
+  const label=el('label');label.htmlFor=box.id;label.append(el('b',(i+1)+'. '+c.name));
+  const row=el('div','','row smallgap');
+  row.append(el('span',c.method,'verb'+(readOnly(c)?'':' write')),el('code',c.path));
+  const details=el('details','','smallgap');
+  let summary='预期 HTTP '+c.expect.status;
+  if(c.expect.rules)summary+=' · '+c.expect.rules.length+' 个字段检查';
+  if(c.expect.json) summary+=' · '+Object.keys(c.expect.json).length+' 个字段';
+  if(c.expect.contains!==undefined) summary+=' · 文本包含';
+  if(!c.expect.rules && !Object.keys(c.expect.json || {}).length && c.expect.contains===undefined) summary+=' · 仅校验 HTTP 状态码（不代表业务通过）';
+  if(c.extract) summary+=' · 保存 '+Object.keys(c.extract).join('、');
+  details.append(el('summary',summary+' · 查看请求','muted'),el('pre',pretty(c),'smallgap'));
+  body.append(label,row,details);line.append(box,body);$('cases').append(line);
+}
+function edit(){
+  if(busy) return;
+  clearSpec();draft=null;cases=[];boxes=[];issues=[];results=[];complete=false;
+  $('editor').hidden=$('imports').hidden=false;
+  $('edit').hidden=$('plan').hidden=$('report').hidden=true;
+  $('cases').replaceChildren();$('entries').replaceChildren();
+  $('variables').value='';
+  resetPermission();warn();
+  $('parse').disabled=!config || !$('md').value.trim();
+  $('md').focus();
+}
+async function parse(){
+  const markdown=$('md').value;
+  if(!markdown.trim() || busy) return;
+  busy=true;warn();
+  for(const id of ['parse','upload','sample','md']) $(id).disabled=true;
+  try{
+    const data=await (await post('parse',{markdown})).json();
+    draft=markdown;cases=data.cases;issues=data.issues;boxes=[];
+    clearSpec();if(data.spec){$('base').value='';renderSpec(data.spec)}
+    $('format').textContent=data.format==='spec'?'单接口规格表':data.format==='mixed'?'混合格式':data.format==='markdown'?'Markdown':'结构化用例';
+    $('cases').replaceChildren();cases.forEach(showCase);
+    $('issues').hidden=!issues.length || !!data.spec;
+    $('issues').textContent=issues.length?'发现文档问题，未执行任何请求。请点「修改文档」修正后再解析。\n'+issues.map(x=>'第 '+x.line+' 行：'+x.message).join('\n'):'';
+    const notices=Array.isArray(data.notices)?data.notices:[];
+    $('notices').hidden=!notices.length;
+    $('notices').textContent=notices.length?'请核对以下未作为断言执行的内容或校验范围：\n'+notices.map(x=>'第 '+x.line+' 行：'+x.message).join('\n'):'';
+    $('editor').hidden=$('imports').hidden=true;
+    $('plan').hidden=$('edit').hidden=false;
+    updateEnvironment();
+  }catch(e){warn(e.message)}
+  finally{
+    for(const id of ['parse','upload','sample','md']) $(id).disabled=false;
+    lock(false);
+  }
+}
+async function loadFile(file){
+  if(!file || busy || $('editor').hidden) return;
+  if(file.size>524288) return warn('请导入不超过 512 KB 的 UTF-8 文档。');
+  if($('md').value.trim() && !confirm('将替换当前编辑区内容，继续吗？')) return;
+  try{
+    $('md').value=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+    $('filename').textContent=file.name;
+    $('base').value='';
+    $('parse').disabled=!$('md').value.trim();
+    warn($('parse').disabled?'文档内容为空。':'');
+  }catch{warn('文件不是 UTF-8 文本，请转换编码后重试。')}
+}
+$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';loadFile(f)};
+$('upload').onclick=()=>$('file').click();
+$('source').ondragover=e=>{e.preventDefault();if(!$('editor').hidden)$('source').classList.add('drag')};
+$('source').ondragleave=()=>$('source').classList.remove('drag');
+$('source').ondrop=e=>{e.preventDefault();$('source').classList.remove('drag');if(config)loadFile(e.dataTransfer.files[0])};
+$('md').oninput=()=>{$('parse').disabled=!config || !$('md').value.trim();$('filename').textContent='编辑中'};
+$('sample').onclick=()=>{
+  if($('md').value.trim() && !confirm('将替换当前编辑区内容，继续吗？'))return;
+  $('md').value=config.sample;
+  $('filename').textContent='sample.md';
+  $('base').value=config.demo;
+  parse();
+};
+$('edit').onclick=edit;$('parse').onclick=parse;
+$('all').onchange=()=>{boxes.forEach(b=>b.checked=$('all').checked);resetPermission();refresh()};
+$('base').onchange=updateEnvironment;
+$('auth').onchange=$('write').onchange=refresh;
+$('variables').oninput=()=>{resetPermission();refresh()};
+function retryIndices(){
+  return results.filter(r=>['failed','error'].includes(r.status) && readOnly(r)).map(r=>r.index);
+}
+function updateStats(total){
+  $('progress').textContent=complete?'已完成 '+results.length+' 条':'已返回 '+results.length+' / '+total;
+  $('bar').max=total;$('bar').value=results.length;
+  $('stats').replaceChildren(...Object.entries(labels).map(([key,name])=>{
+    const tile=el('div',name,key);tile.append(el('b',String(results.filter(x=>x.status===key).length)));return tile;
+  }));
+}
+function addResult(r){
+  const details=el('details','','entry');
+  const title=el('summary');
+  title.append(el('span',labels[r.status],'tag '+r.status),el('strong',(r.index+1)+'. '+r.name),el('small',(r.httpStatus?'HTTP '+r.httpStatus+' · ':'')+r.durationMs+' ms'));
+  if(r.fieldSummary){
+    const f=r.fieldSummary;
+    title.append(el('small','已测 '+f.executed+'/'+f.documented+' 个字段'+(f.equality?'':' · 未校验业务值')));
+  }
+  details.append(title,el('p',r.method+' '+r.path,'muted'),el('p',r.message));
+  if(r.assertionScope==='http-status-only')details.append(el('p','校验范围：仅 HTTP 状态码；不代表业务结果通过。','notice warning'));
+  if(r.fieldSummary){
+    const f=r.fieldSummary;
+    details.append(el('p','文档 '+f.documented+' 项 · 已选 '+f.selected+' 项 · 实测 '+f.executed+' 项 · 未测 '+(f.documented-f.executed)+' 项'+(!f.equality?'。未校验业务值。':''),'notice hint'));
+  }
+  for(const c of r.checks || []){
+    let text=(c.passed?'✓ ':'× ')+c.label;
+    if(!c.passed && c.expected==='〈文本〉' && c.actual==='〈文本〉')text+=' · 文本不相等（内容已脱敏）';
+    else if(!c.passed && c.expected==='••••' && c.actual==='••••')text+=' · 值不相等（内容已脱敏）';
+    else if(!c.passed && c.expected!==undefined)text+=' · 期望 '+JSON.stringify(c.expected)+'，实际 '+(JSON.stringify(c.actual)??'未返回');
+    details.append(el('p',text,'muted'));
+  }
+  if(r.evidenceSvg){
+    const button=el('button','下载结果证据图 · SVG','smallgap');
+    button.type='button';
+    button.onclick=()=>{
+      const link=el('a');
+      link.href=URL.createObjectURL(new Blob([r.evidenceSvg],{type:'image/svg+xml;charset=utf-8'}));
+      link.download='api-case-'+(r.index+1)+'-'+r.status+'-'+r.completedAt.replaceAll(':','-')+'.svg';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+    };
+    details.append(button);
+  }
+  if(r.responsePreview)details.append(el('pre',r.responsePreview));
+  if(r.status!=='passed')details.open=true;
+  details.dataset.status=r.status;
+  details.hidden=$('failedOnly').checked && r.status==='passed';
+  $('entries').append(details);
+}
+$('failedOnly').onchange=()=>{
+  for(const row of $('entries').children) row.hidden=$('failedOnly').checked && row.dataset.status==='passed';
+};
+async function execute(selection,retry=false){
+  if(busy || !selection.length || !$('auth').checked || !draft || issues.length)return;
+  let variables;
+  try{
+    variables=specOptions?Object.fromEntries(runtime.map(r=>[r.key,r.input.value])):JSON.parse($('variables').value.trim()||'{}');
+    if(!variables || typeof variables!=='object' || Array.isArray(variables))throw Error();
+  }catch{
+    $('settings').open=true;$('variables').focus();
+    return warn('变量需要 JSON 对象，例如 {"id":123}。');
+  }
+  if(retry && !confirm('只重跑失败或出错的 GET / HEAD。不会重放登录等写操作，也不会继承提取值。缺少变量时请按原顺序重新选择前置用例。继续将替换当前报告。'))return;
+  const baseUrl=$('base').value;
+  const allowWrite=!retry && $('write').checked;
+  lock(true);warn();
+  try{
+    const res=await post('run',{markdown:draft,specOptions,baseUrl,selection,variables,authorized:true,allowWrite,timeoutMs:Number($('timeout').value)});
+    complete=false;lastUrl=baseUrl;stamp=new Date().toISOString();results=[];
+    $('report').hidden=false;$('entries').replaceChildren();$('failedOnly').checked=false;
+    $('when').textContent=baseUrl+' · '+new Date(stamp).toLocaleString('zh-CN');
+    $('retryHint').textContent='';updateStats(selection.length);
+    $('report').scrollIntoView({block:'start'});
+    const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer='';
+    for(;;){
+      const part=await reader.read();if(part.done)break;
+      buffer+=part.value;
+      const lines=buffer.split('\n');buffer=lines.pop();
+      for(const line of lines){
+        const {type,data}=JSON.parse(line);
+        if(type==='error')throw Error(data);
+        if(type==='result'){
+          const result={...data,index:selection[results.length]};
+          results.push(result);addResult(result);
+        }
+        if(type==='summary')complete=results.length===selection.length && data.total===results.length;
+        updateStats(selection.length);
+      }
+    }
+    if(!complete)throw Error('未收到完整报告，请先检查服务，避免重复提交。');
+    $('retryHint').textContent=retryIndices().length?'仅重跑断言失败或出错的 GET / HEAD；提取变量不会跨批次保留，依赖登录时请重新勾选前置用例。':'没有可单独重跑的失败只读用例。写请求和被拦截用例不会自动重试。';
+  }catch(e){
+    if(!complete)$('progress').textContent='未完成，请核对已发送的请求';
+    warn(e.message || '连接中断，请检查本机服务。');
+  }finally{$('write').checked=false;lock(false)}
+}
+$('run').onclick=()=>execute(selected());
+$('retry').onclick=()=>execute(retryIndices(),true);
+$('download').onclick=()=>{
+  if(!complete || busy)return;
+  const summary={total:results.length};
+  for(const key in labels)summary[key]=results.filter(x=>x.status===key).length;
+  const report={startedAt:stamp,summary,results:results.map(r=>({
+    number:r.index+1,method:r.method,status:r.status,httpStatus:r.httpStatus,durationMs:r.durationMs,assertionScope:r.assertionScope,
+    fieldSummary:r.fieldSummary,checks:r.checks?.map((c,i)=>({number:i+1,passed:c.passed}))
+  }))};
+  const link=el('a');link.href=URL.createObjectURL(new Blob([pretty(report)],{type:'application/json'}));
+  link.download='api-report-'+stamp.slice(0,19).replaceAll(':','-')+'.json';
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+};
+(async()=>{
+  try{
+    const res=await fetch('/api/config');
+    if(!res.ok)throw Error();
+    config=await res.json();
+    $('local').replaceChildren(el('span','','dot'),document.createTextNode('本机服务已连接'));
+    $('base').add(new Option('本地演示服务',config.demo));
+    config.targets.forEach(s=>$('base').add(new Option(s,s)));
+    $('sample').disabled=$('upload').disabled=false;
+    $('parse').disabled=!$('md').value.trim();
+    resetPermission();
+  }catch{
+    $('local').textContent='未连接';
+    warn('请先在项目目录运行 node server.mjs，再打开终端显示的本机地址。');
+  }
+})();
+</script>
+</body>
+</html>

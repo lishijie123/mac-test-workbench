@@ -1,0 +1,14 @@
+{
+  "name": "md-api-tester",
+  "private": true,
+  "version": "0.2.2",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node workbench.mjs",
+    "api": "node server.mjs",
+    "web": "node web-server.mjs",
+    "test": "node --test *.test.mjs",
+    "install:browser": "playwright install chromium"
+  },
+  "optionalDependencies": { "playwright": "1.62.1" }
+}

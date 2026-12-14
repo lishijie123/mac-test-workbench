@@ -5,16 +5,14 @@ import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { parseMarkdown, parseSafeJson } from './parser.mjs';
-import { runCases } from './runner.mjs';
+import { runCases, preflightSpecBatch } from './runner.mjs';
+import { parseSpecBatch } from './spec-batch.mjs';
+import { projectStore, checkDestination, InputError, requireInput } from './project-config.mjs';
 import { startFixture } from './fixture.mjs';
 
 const MAX_DOC = 512 * 1024;
 const MAX_CASES = 50;
 const isObject = x => x && typeof x === 'object' && !Array.isArray(x);
-class InputError extends Error {}
-function requireInput(test, message) {
-  if (!test) throw new InputError(message);
-}
 function normalizeTarget(s) {
   const message = '--target 需要 http(s)://主机[:端口]，不能含凭据、路径、查询参数或锚点。';
   requireInput(/^https?:\/\/[^\s\\/?#@]+\/?$/i.test(s), message);
@@ -31,9 +29,56 @@ async function readInput(req) {
   let data;
   try { data = parseSafeJson(Buffer.concat(chunks).toString()); }
   catch (err) { throw new InputError('请求参数：' + err.message); }
-  requireInput(isObject(data) && typeof data.markdown === 'string' && data.markdown.trim(), '请先导入 Markdown。');
-  requireInput(Buffer.byteLength(data.markdown) <= MAX_DOC, '单份文档不能超过 512 KB。');
+  requireInput(isObject(data), '请提交有效的 JSON 对象。');
   return data;
+}
+
+function parseInput(data) {
+  if (Object.hasOwn(data,'documents')) {
+    const allowed = ['documents','batchOptions','authorized','projectId','baseUrl','readyOnly','variables','variablesJson','timeoutMs'];
+    requireInput(Object.keys(data).every(k=>allowed.includes(k)), '批量规格只使用原文和逐项确认内容，不接受额外指令。');
+    return parseSpecBatch(data.documents, data.batchOptions);
+  }
+  requireInput(!Object.hasOwn(data,'batchOptions') && !Object.hasOwn(data,'readyOnly'), '批量规格必须提交原始文件。');
+  if (Object.hasOwn(data,'projectId')) {
+    const allowed=['markdown','specOptions','selection','authorized','projectId','baseUrl','allowWrite','variables','variablesJson','timeoutMs'];
+    requireInput(Object.keys(data).every(k=>allowed.includes(k)), '项目运行不能携带额外配置。');
+  }
+  requireInput(typeof data.markdown === 'string' && data.markdown.trim(), '请先导入 Markdown。');
+  requireInput(Buffer.byteLength(data.markdown) <= MAX_DOC, '单份文档不能超过 512 KB。');
+  return parseMarkdown(data.markdown, data.specOptions);
+}
+
+function validateSpecInputs(rows, variables, project, exact) {
+  const keys = [];
+  for (const {spec,options} of rows) {
+    keys.push(...spec.queryKeys);
+    if (!spec.login) continue;
+    keys.push(spec.credentialKey);
+    if (project) requireInput(options.auth===project.auth && options.header===project.header,
+      '登录方式或请求头与所选项目不符，请重新确认。');
+    requireInput(typeof variables[spec.credentialKey]==='string' &&
+      /^[\x20-\x7e]+$/.test(variables[spec.credentialKey]) &&
+      variables[spec.credentialKey].trim()===variables[spec.credentialKey],
+      '请在所选环境下补齐有效的登录凭据（单行可打印 ASCII，首尾无空格）。');
+  }
+  requireInput(keys.every(k=>typeof variables[k]==='string' && variables[k].trim() && variables[k].length<=8192) &&
+    (!exact || Object.keys(variables).length===keys.length), '请在所选环境下补齐查询值和所需凭据，不要提交未选项的变量。');
+}
+
+function selectBatch(plan, data) {
+  requireInput(Array.isArray(data.batchOptions) && plan.cases.length>0 &&
+    data.batchOptions.length===plan.cases.length, '请先确认要运行的接口和断言。');
+  const rows=plan.cases.map((item,i)=>{
+    const spec=plan.specs.find(s=>s.id===item.id);
+    const options=data.batchOptions[i];
+    requireInput(spec && options.id===item.id && item.method==='GET', '批量规格与确认项不一致。');
+    return {spec,options};
+  });
+  requireInput(data.readyOnly===undefined || typeof data.readyOnly==='boolean','请明确是否仅运行就绪项。');
+  requireInput(rows.length===plan.specs.length || data.readyOnly===true,
+    '存在未选择或待补项。请补齐全部接口，或明确选择仅运行就绪项。');
+  return rows;
 }
 
 // Evidence is an allow-list projection, never a redaction of the raw document.
@@ -95,7 +140,8 @@ export function renderEvidence(result, number, completedAt, demo = false) {
   return card.join('\n');
 }
 
-export async function startServer({ port = 4321, targets = [] } = {}) {
+export async function startServer({ port = 4321, targets = [], projectDir } = {}) {
+  const store = projectStore(projectDir);
   requireInput(Number.isInteger(port) && port >= 0 && port <= 65535, '端口无效。');
   const allowed = [...new Set(targets.map(normalizeTarget))];
   const [page, sample] = await Promise.all(['index.html', 'sample.md'].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
@@ -119,19 +165,35 @@ export async function startServer({ port = 4321, targets = [] } = {}) {
     const frame = (type, data) => { if (!res.destroyed) res.write(JSON.stringify({type, data}) + '\n'); };
     try {
       if (closing) return json(503, {error:'服务已停止。'});
-      if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== origin)) return json(403, {error:'仅限本机同源访问。'});
+      const dashboard=req.method==='GET' && req.url==='/' && !req.headers.origin &&
+        req.headers['sec-fetch-site']==='same-site' && req.headers['sec-fetch-mode']==='navigate' &&
+        req.headers['sec-fetch-dest']==='document';
+      if (req.headersDistinct.host?.length!==1 || req.headers.host!==host ||
+          (req.headers.origin!==undefined && req.headers.origin!==origin) ||
+          (!dashboard && ![undefined,'none','same-origin'].includes(req.headers['sec-fetch-site'])))
+        return json(403, {error:'仅限本机同源访问。'});
       if (req.method === 'GET' && req.url === '/') {
         res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});
         return res.end(page.replaceAll('APP_NONCE', nonce));
       }
       if (req.method === 'GET' && req.url === '/api/config') {
-        return json(200, {secret, demo:fixture.baseUrl, targets:allowed, sample, maxCases:MAX_CASES});
+        const config={secret, demo:fixture.baseUrl, targets:allowed, sample, maxCases:MAX_CASES, projects:[]};
+        try { config.projects=store.list(); }
+        catch (e) { if (!(e instanceof InputError)) throw e; config.projectError=e.message; }
+        return json(200, config);
       }
-      if (req.method !== 'POST' || !['/api/parse','/api/run'].includes(req.url)) return json(404, {error:'地址无效。'});
+      if (req.method !== 'POST' || !['/api/parse','/api/run','/api/projects','/api/projects/delete'].includes(req.url)) return json(404, {error:'地址无效。'});
       if (req.headers.origin !== origin || req.headers['x-md-session'] !== secret ||
           req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return json(403, {error:'会话无效，请刷新页面。'});
       const data = await readInput(req);
-      const plan = parseMarkdown(data.markdown, data.specOptions);
+      if (closing || res.destroyed) return;
+      if (req.url==='/api/projects' || req.url==='/api/projects/delete') {
+        if (active) return json(409,{error:'请先结束当前测试再管理项目。'});
+        const projects=req.url==='/api/projects' ? store.add(data,origin,fixture.baseUrl) : store.remove(data);
+        return json(200,{projects});
+      }
+      const plan = parseInput(data);
+      const batch = plan.format==='spec-batch';
       requireInput(plan.cases.length <= MAX_CASES, '一次至多 50 条用例，请拆分文档。');
       if (req.url === '/api/parse') return json(200, plan);
       requireInput(data.authorized === true, '请先确认测试授权。');
@@ -146,18 +208,29 @@ export async function startServer({ port = 4321, targets = [] } = {}) {
         try { data.variables = parseSafeJson(data.variablesJson.trim() || '{}'); }
         catch (err) { throw new InputError('运行变量：' + err.message); }
       }
-      const {baseUrl, selection, variables = {}, allowWrite = false, timeoutMs = 5000} = data;
-      requireInput([fixture.baseUrl, ...allowed].includes(baseUrl), '目标不在启动时指定的测试环境中。');
+      const {baseUrl, variables = {}, allowWrite = false, timeoutMs = 5000} = data;
+      let project;
+      if (Object.hasOwn(data,'projectId')) {
+        project=store.list().find(p=>p.id===data.projectId);
+        requireInput(project && project.baseUrl===baseUrl, '项目不存在或目标已变更，请重新选择测试环境。');
+        checkDestination(baseUrl,origin,fixture.baseUrl);
+      } else requireInput([fixture.baseUrl, ...allowed].includes(baseUrl), '目标不在启动时指定的测试环境中。');
+      const selected=batch ? selectBatch(plan,data) : null;
+      const selection=batch ? plan.cases.map((_,i)=>i) : data.selection;
       requireInput(Array.isArray(selection) && selection.length > 0 && selection.length <= MAX_CASES &&
         selection.every((n,i) => Number.isInteger(n) && n >= 0 && n < plan.cases.length &&
           (!i || n > selection[i-1])), '请选择有效用例，不能重复或乱序。');
       requireInput(Number.isInteger(timeoutMs) && timeoutMs >= 500 && timeoutMs <= 30000, '超时时间应为 500–30000 毫秒。');
-      requireInput(isObject(variables) && Buffer.byteLength(JSON.stringify(variables)) <= 32768, '变量必须为 32 KB 以内的 JSON 对象。');
-      if (plan.spec) {
-        const keys = plan.spec.query.map((_, i) => 'specQuery'+i);
-        if (plan.spec.login) keys.push('specCredential');
-        requireInput(keys.every(k=>typeof variables[k]==='string' && variables[k].trim() && variables[k].length<=8192),
-          '请在所选环境下补齐查询值和所需凭据。');
+      requireInput(isObject(variables) && Object.values(variables).every(v=>v===null || typeof v!=='object') &&
+        Buffer.byteLength(JSON.stringify(variables)) <= (batch ? 1024*1024 : 32768),
+        batch ? '批量变量必须为 1 MiB 以内的简单 JSON 对象。' : '变量必须为 32 KB 以内的简单 JSON 对象。');
+      if (batch) {
+        validateSpecInputs(selected,variables,project,true);
+        try { preflightSpecBatch(plan.cases,baseUrl,variables); }
+        catch (e) { throw new InputError(e.message); }
+      } else if (plan.spec) {
+        const spec={...plan.spec, queryKeys:plan.spec.query.map((_,i)=>'specQuery'+i), credentialKey:'specCredential'};
+        validateSpecInputs([{spec,options:data.specOptions}],variables,project,false);
       }
       if (closing || res.destroyed) return;
       if (active) return json(409, {error:'已有一批测试在执行，请稍后再试。'});
@@ -168,7 +241,7 @@ export async function startServer({ port = 4321, targets = [] } = {}) {
         res.flushHeaders();
         const cases = selection.map(i => plan.cases[i]);
         let current = 0;
-        const {summary} = await runCases({signal:stopper.signal, cases, baseUrl, variables, allowWrite:allowWrite === true, timeoutMs},
+        const {summary} = await runCases({signal:stopper.signal, cases, baseUrl, variables, allowWrite:allowWrite === true, timeoutMs, specBatch:batch},
           result => {
             if (res.destroyed) throw new Error('client disconnected');
             const completedAt = new Date().toISOString();
@@ -176,14 +249,22 @@ export async function startServer({ port = 4321, targets = [] } = {}) {
             const assertionScope = Object.keys(expect.json || {}).length || expect.rules?.length || expect.contains !== undefined
               ? 'explicit-content-checks' : 'http-status-only';
             const scoped = {...result, assertionScope};
-            if (plan.spec) scoped.fieldSummary = {
-              documented:plan.spec.fields.length, selected:expect.rules.length,
+            const spec=batch ? selected[current].spec : plan.spec;
+            if (batch) Object.assign(scoped,{specId:spec.id,sourceIndex:spec.sourceIndex,sourceLine:spec.line});
+            if (spec) scoped.fieldSummary = {
+              documented:spec.fields.length, selected:expect.rules.length,
               executed:result.checks?.filter(c=>c.label.startsWith('JSON · ')).length || 0,
               equality:expect.rules.filter(r=>r.kind==='equals').length
             };
-            const evidenceSvg = renderEvidence(scoped, selection[current++] + 1, completedAt, baseUrl === fixture.baseUrl);
+            const number=batch ? plan.specs.indexOf(spec)+1 : selection[current]+1;
+            current++;
+            const evidenceSvg = renderEvidence(scoped, number, completedAt, baseUrl === fixture.baseUrl);
             frame('result', {...scoped, completedAt, evidenceSvg});
           });
+        if (batch) {
+          const untestedIds=plan.specs.filter(spec=>!selected.some(row=>row.spec===spec)).map(spec=>spec.id);
+          Object.assign(summary,{documented:plan.specs.length,untested:untestedIds.length,untestedIds});
+        }
         frame('summary', summary);
         res.end();
       } finally { active = undefined; }

@@ -175,6 +175,18 @@ function assign(raw, field, value) {
 const cells = s => s.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(x => unwrap(x.replaceAll('\\|', '|')));
 const clean = s => s.trim().replace(/^[-*+]\s+/, '').replace(/^\*\*([^*]{1,50})\*\*/, '$1').trim();
 
+// 单表和批量导入共用同一套约束，不在分段时重写 Markdown 或响应行号。
+export function parseSpecSection(lines, options, context) {
+  return parseSpec(lines, options, {
+    cells, validate, validatePath, dotPath, data, safeTree, UnsafeJson,
+    invalidTitle: name => {
+      // 标题仅在校验时去除内联强调与反引号，展示仍沿用原文。
+      const plain = name.replace(/[*_~\x60]/g,'').trim().replace(/\s+#+$/,'').trim();
+      return !plain || endpoint.test(plain) || directiveHeading(plain) || plain.includes('|');
+    }
+  }, context);
+}
+
 export function parseMarkdown(markdown, specOptions) {
   const cases = [], issues = [], notices = [], formats = new Set(), ids = new Set();
   const issue = (line, message) => { if (issues.length < 60) issues.push({ line, message }); };
@@ -223,7 +235,7 @@ export function parseMarkdown(markdown, specOptions) {
   }
 
   const lines = markdown.replace(/^\uFEFF/, '').split(/\r\n?|\n/);
-  const spec = parseSpec(lines, specOptions, {cells, validate, validatePath, dotPath, data, safeTree, UnsafeJson});
+  const spec = parseSpecSection(lines, specOptions);
   if (spec) return spec;
   if (specOptions !== undefined) { issue(1, "当前文档与补充规则不匹配，请重新导入。"); return done(); }
   for (let i = 0; i < lines.length; i++) {

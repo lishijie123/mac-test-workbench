@@ -113,6 +113,8 @@ test('真实 Chromium 操作工作台：选择范围、报告失效和变量原�
     await done();
     assert.equal(await page.locator('#entries [data-status=passed]').count(), 1);
     assert.match(await page.textContent('#entries'), /未校验业务值/);
+    assert.ok(await page.isDisabled('#run'));
+    await page.check('#auth');
     // No input changes: a rejected new batch must still invalidate the last result.
     await page.route(app.url+'/api/run', route => route.fulfill({
       status:409, json:{error:'已有测试在运行'}
@@ -120,6 +122,7 @@ test('真实 Chromium 操作工作台：选择范围、报告失效和变量原�
     await page.click('#run');
     await page.waitForSelector('#alert');
     await noReport();
+    await page.check('#auth');
     await page.click('#run');
     await done();
     await page.fill('#runtime input', 'x'.repeat(8300));

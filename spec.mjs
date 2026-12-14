@@ -5,6 +5,9 @@ const allowedTypes = new Map(Object.entries({
   number: 'number', boolean: 'boolean', bool: 'boolean', array: 'array'
 }));
 export const looksLikeRule = s => /断言|预期|期望|必须|应当|应为|应返回|应等于|只能|只允许|不得|不可为空|校验|验证|成功条件|业务条件|额外要求|应(?:不)?(?:大于|小于|包含|匹配|满足)|[<>!=]=|[<>]\s*[-+]?\d|[≥≤≠]|\b(?:assert|expect|expected|must|should)\b/i.test(s);
+// 额外约束只在说明、标题等自然语言中识别，不能把 URL 的查询赋值当成断言。
+const valueCondition = s => /(?:不能|不得|不可|不应)为|不允许为空|非空|固定(?:值|为)|需要?为|才(?:算|是)?成功|(?:等于|大于|小于)|=\s*(?:true\b|false\b|null\b|[-+]?\d|["'])/i.test(s);
+const descriptionRule = s => looksLikeRule(s.replace(/验证码|校验码/g,'')) || valueCondition(s);
 const known = new Set(['地址','接口说明','接口地址','API版本','后端对接人','请求方式','是否登录','请求头部','请求参数','入参规范','入参示例','响应参数','响应示例','使用备注']);
 const empty = s => /^\s*(?:<br\s*\/?>\s*)*$/i.test(s || '');
 const assert = (valid, message) => { if (!valid) throw Error(message); };
@@ -18,23 +21,26 @@ function samplePaths(text, data, safeTree) {
   const paths = new Map();
   function walk(o, prefix = '') {
     for (const [key, value] of Object.entries(o)) {
-      if (!/^[\p{L}\p{N}_-]+$/u.test(key)) continue;
-      const path = prefix + key;
-      paths.set(key, paths.has(key) ? null : path);
-      if (isRecord(value)) walk(value, path + '.');
+      // 数组下标不能从示例推断。不可寻址的子树仍计入重名判断。
+      const path = prefix !== null && /^[\p{L}\p{N}_-]+$/u.test(key) ? prefix + key : null;
+      if (!Array.isArray(o)) paths.set(key, paths.has(key) || !path || path.length > 256 ? null : path);
+      if (value && typeof value==='object') walk(value, !path || Array.isArray(value) ? null : path + '.');
     }
   }
   walk(obj);
   return paths;
 }
 
-export function parseSpec(lines, options, {cells, validate, validatePath, dotPath, data, safeTree, UnsafeJson}) {
+export function parseSpec(lines, options, {cells, validate, validatePath, dotPath, data, safeTree, UnsafeJson, invalidTitle},
+    {offset=0, number}={}) {
   const top = lines.findIndex(s => s.trim() && !/^#{1,6}\s+/.test(s.trim()));
   if (top < 0 || !/^\|?\s*地址\s*\|/.test(lines[top].trim()) ||
       !lines.some(s => /^\|?\s*接口地址\s*\|/.test(s.trim()))) return null;
   const issues = [], notices = [], cases = [];
   const plan = {cases, issues, notices, format:'spec'};
-  let line = top + 1;
+  const first = offset + top + 1;
+  const prefix = 'spec' + (number ?? '');
+  let line = first;
   const issue = message => { if (issues.length < 60) issues.push({line, message}); };
   const notice = message => notices.push({line, message});
   try {
@@ -45,11 +51,17 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
     assert(cells(lines[top]).length === 2 && lines[top+1]?.includes('|') &&
       cells(lines[top+1]).length === 2 && cells(lines[top+1]).every(v=>/^:?-{2,}:?$/.test(v)),
       '请检查规格表的地址行与分隔行。');
-    assert(!looksLikeRule(cells(lines[top])[1]) && !looksLikeRule(title || ''),'标题或环境行可能含未转换的断言，请核对。');
+    if (title) {
+      line=offset+lines.indexOf(titles[0])+1;
+      assert(!invalidTitle(title) && !valueCondition(title) && title.length<=256 && !/[\x00-\x1f\x7f]/.test(title),
+        '规格标题无效或含未转换的请求或断言，请核对。');
+      line=first;
+    }
+    assert(!looksLikeRule(cells(lines[top])[1]),'环境行可能含未转换的断言，请核对。');
     notice('环境地址仅供参考，未自动载入测试或正式地址。请从已授权的测试环境中选择。');
     let section = '', maxTail = 0;
     for (let i = top + 2; i < lines.length; i++) {
-      line = i+1;
+      line = offset+i+1;
       if (!lines[i].trim()) continue;
       assert(lines[i].includes('|'), '规格表外有未识别内容。请核对是否有额外断言或其他接口。');
       const [key, value, ...tail] = cells(lines[i]);
@@ -65,7 +77,7 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
         } else {
           assert(tail.every(empty), '规格表含未识别的附加列，请核对。');
           if (!empty(value) && ['接口说明','入参规范','使用备注','API版本','后端对接人'].includes(key)) {
-            assert(!looksLikeRule(value),
+            assert(!descriptionRule(value),
               '说明中可能包含未转换的预期，需人工核对后再导入。');
             notice('说明性文字仅供阅读，不作为测试条件。');
           }
@@ -78,12 +90,12 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
       const type = allowedTypes.get(value?.toLowerCase());
       assert(fields.length < 100 && type && /^[\p{L}\p{N}_-]{1,128}$/u.test(name) &&
         !['constructor','prototype','__proto__'].includes(name) &&
-        !looksLikeRule(key+' '+tail.join(' ')),
+        !descriptionRule(key+' '+tail.join(' ')),
         '响应行格式、数量或类型不受支持，或含未转换的断言。');
       fields.push({line, name, type, description:tail.filter(c=>!empty(c)).join(' · ')});
     }
     function get(key) {
-      const entry=rows.get(key); line=entry?.line || top+1; return entry?.value || '';
+      const entry=rows.get(key); line=entry?.line || first; return entry?.value || '';
     }
     const method=get('请求方式').toUpperCase().replace(/^HTTP\//, '');
     assert(method==='GET','此格式仅支持 GET；请将其他方法改为标准测试用例。');
@@ -108,21 +120,26 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
       try { paths=samplePaths(sample,data,safeTree); }
       catch (err) {
         if (err instanceof UnsafeJson) throw err;
-        assert(!looksLikeRule(sample),'响应示例含无法转换的预期。');
+        assert(!descriptionRule(sample),'响应示例含无法转换的预期。');
         notice('示例无法准确解析，请手动核对每项字段路径。');
       }
     }
-    line=rows.get('响应参数')?.line || top+1;
+    line=rows.get('响应参数')?.line || first;
     assert(fields.length, '缺少响应参数说明。');
+    const names = new Set();
+    for (const f of fields) {
+      if (names.has(f.name)) paths.delete(f.name);
+      names.add(f.name);
+    }
     for (const f of fields) f.path=paths.get(f.name) || '';
     // 与标准用例共用路径、字段名等验证。这里只保留已验证的元数据。
-    line=rows.get('接口地址')?.line || top+1;
+    line=rows.get('接口地址')?.line || first;
     validatePath(path);
     const spec=plan.spec={...request, line, login:login==='是', query, fields};
     notice('字段释义、默认值、必填标记及版本信息仅供参考，不自动执行。');
     notice('查询参数值及响应示例不会自动套用。仅核对手动选择的字段；字段类型不等于业务值。');
     if (options===undefined) {
-      issue('待补充：请确认 HTTP 状态、字段断言'+(spec.login?'和登录方式':'')+'，再选测试环境并填写运行时值。');
+      if (number===undefined) issue('待补充：请确认 HTTP 状态、字段断言'+(spec.login?'和登录方式':'')+'，再选测试环境并填写运行时值。');
       return plan;
     }
     assert(strictKeys(options,['status','checks','auth','header']), '补充选项包含未知内容。');
@@ -133,11 +150,14 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
     if (spec.login) {
       line=rows.get('是否登录').line;
       assert(auth==='bearer' || auth==='header','请选择登录方式。');
-      if (auth==='bearer') headers.Authorization='Bearer {{specCredential}}';
+      if (auth==='bearer') {
+        assert(!Object.hasOwn(options,'header'), 'Bearer 登录不支持另设请求头。');
+        headers.Authorization='Bearer {{'+prefix+'Credential}}';
+      }
       else {
         assert(typeof header==='string' && /^[\w-]{1,80}$/.test(header),'请提供有效的登录头名称。');
         assert(!['__proto__','constructor','prototype'].includes(header.toLowerCase()), '登录头名称为保留名，请更换。');
-        headers[header]='{{specCredential}}';
+        headers[header]='{{'+prefix+'Credential}}';
       }
     } else assert(!auth && !header,'无需登录的接口不能携带登录配置。');
     const rules=[], seenLines=new Set(), seenPaths=new Set();
@@ -170,7 +190,7 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
       rules.push(rule);
     }
     line=spec.line;
-    const suffix=query.map((k,i)=>k+'={{specQuery'+i+'}}').join('&');
+    const suffix=query.map((k,i)=>k+'={{'+prefix+'Query'+i+'}}').join('&');
     const item=validate({...request, path:path+'?'+suffix, headers, expect:{status}},1);
     item.expect.rules=rules;
     cases.push(item);

@@ -11,6 +11,35 @@
 @media(max-width:850px){.layout{grid-template-columns:1fr}.wrap{padding:0 16px}.intro{margin:24px 0 18px}.card{padding:18px}.top .wrap{height:60px}.row{gap:10px}.metrics div{padding:10px}.metrics{gap:6px}}
 @media(max-width:480px){body{font-size:14px}.wrap{padding:0 12px}.card{padding:15px}.local{font-size:12px}.brand{font-size:16px}h2{font-size:17px}.actions{width:100%}.actions button,.actions .upload{flex:1;justify-content:center;padding:9px 8px}#parse{width:100%}textarea,select{font-size:16px}.metrics b{font-size:21px}.metrics div{padding:8px}.case .row{gap:6px}}
 .specRow{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.specRow small{display:block;margin-left:26px}#spec>p{overflow-wrap:anywhere}#spec{padding:16px;background:#f7faf9;border:1px solid #dce4e9;border-radius:12px}
+/* 两个工作区共用请求预览、证据和本机服务。 */
+#batchEditor,#batchReportBody,#projectBody{border:0;padding:0;min-width:0;margin:0}
+#projectDrawer{padding:22px;width:min(440px,100%);max-width:100%;margin:0 0 0 auto;height:100%;max-height:100%;border:0;color:var(--ink)}
+#projectDrawer::backdrop{background:#162a4260}
+#projectDrawer .row,#batchPlan .row,#batchReport .row{gap:9px}
+#projectDrawer .input,#batchPlan .input{padding:9px 12px;min-width:0}
+#batchPlan b,#batchPlan label,#batchPlan small,#batchReport small,#projectDrawer label,#projectDrawer small{overflow-wrap:anywhere}
+#batchPlan details,#batchPlan .fields,#batchReport details{min-width:0}
+#batchList article+article,#batchResults article+article{margin-top:13px}
+#batchPlan .caseState{font-size:13px;color:var(--gold);overflow-wrap:anywhere}
+#batchPlan .ready{color:var(--brand)}
+#batchPlan summary,#batchResults summary{color:var(--brand);font-weight:550}
+#batchEditor .layout{grid-template-columns:minmax(0,1fr) minmax(310px,355px)}
+#batchPlan aside{gap:13px}
+#batchPlan .opts{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(120px,.8fr);margin:7px 0}
+#batchPlan .suggestions{font-size:14px;padding:7px 11px}
+#batchPlan .specRow label,#batchPlan .specRow code{overflow-wrap:anywhere;min-width:0}
+#batchReport .metrics{grid-template-columns:repeat(5,minmax(0,1fr))}
+#batchReport .metrics .structure{background:#edf4ff;color:var(--blue)}
+#batchReport .entry{border:0;padding:0}
+#batchTargetName{max-width:330px;overflow-wrap:anywhere}
+#batchIntro{margin:20px 0}
+#batchImportHint{font-size:13px;color:var(--muted)}
+#source .actions{gap:9px}
+#source .actions button{font-size:14px}
+#batchList,#batchResults{min-width:0}
+@media(max-width:850px){#batchEditor .layout{grid-template-columns:1fr}#batchReport .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){#batchPlan .opts{grid-template-columns:1fr}#batchPlan input:not([type=checkbox]){font-size:16px}#batchReport .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.actions button{white-space:nowrap}#batchTargetName{max-width:100%}#filename{overflow-wrap:anywhere}#source .actions button{padding:8px 7px;font-size:13px}}
+#batchReport b,#batchReport strong{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -18,22 +47,85 @@
 <main class="wrap">
 <section class="intro">
 <p class="eyebrow">MARKDOWN / API TEST</p>
-<h1>从接口文档到测试报告</h1>
-<p class="muted smallgap">导入 Markdown，核对请求，再向指定的测试环境发送。解析时不会调用接口。</p>
+<div class="row between"><h1>从接口文档到测试报告</h1><div class="row"><small id="batchTargetName">未选择项目</small><button id="project" disabled>项目设置</button></div></div>
+<p class="muted smallgap">选择一份或多份 GET 规格表，自动生成接口卡片。标准用例可单独导入或粘贴预览。解析时不会请求业务接口。</p>
 </section>
 <div id="alert" class="notice danger" role="alert" hidden></div>
 <section class="card import" id="source">
 <div class="row between"><div class="row"><b class="step">01</b><h2>导入文档</h2><span class="muted" id="filename"></span></div>
 <div class="row actions" id="imports">
-<input type="file" id="file" accept=".md,.markdown,text/markdown,text/plain" hidden>
-<button id="upload" disabled>选择 .md 文件</button><button id="sample" disabled>使用本地示例</button>
+<input type="file" id="file" multiple accept=".md,.markdown,text/markdown,text/plain" hidden>
+<button id="upload" class="primary" disabled>选择 .md 文件</button><button id="batchExample" disabled>规格表示例</button><button id="sample" disabled>使用本地示例</button><button id="leaveBatch" hidden>清空并编辑</button>
 </div>
 <button id="edit" class="link" hidden>修改文档</button>
 </div>
+<p id="batchImportHint" class="smallgap">支持拖入文档 · 最多 50 份 / 50 个接口，合计 512 KiB。重新导入将替换本页计划和报告。</p>
 <div id="editor">
 <textarea id="md" class="input gap" spellcheck="false" autocomplete="off" aria-label="Markdown 接口文档" placeholder="在这里粘贴文档，或把 .md 文件拖到此处。&#10;&#10;## 服务健康检查&#10;- 请求：GET /health&#10;- 预期状态码：200&#10;- JSON 断言：{&quot;ok&quot;:true}"></textarea>
 <div class="row between gap"><span id="size" class="muted">UTF-8 · 最大 512 KB · 最多 50 条用例</span><button class="primary" id="parse" disabled>解析并预览 →</button></div>
 </div>
+</section>
+<dialog id="projectDrawer" aria-labelledby="projectHeading">
+<fieldset id="projectBody"><div class="fields">
+<div class="row between"><h2 id="projectHeading">测试项目</h2><button id="closeProject">关闭</button></div>
+<p class="muted">仅用于规格表。地址和登录方式保存在本机，临时凭据只在当前页内存复用。切换项目或环境即清空凭据和查询参数。</p>
+<div id="projectSaved"></div>
+<div class="rule"><h3>新建测试项目</h3><small>只填已获授权的测试环境，不要填写生产地址。</small></div>
+<label class="field">测试地址<input class="input" id="projectUrl" placeholder="https://qa.example.com" autocomplete="off" spellcheck="false"></label>
+<label class="field">项目别名<input id="projectName" class="input" maxlength="40" autocomplete="off"></label>
+<label class="field">登录方式<select id="projectAuth"><option value="none">无需登录</option><option value="bearer">Bearer · 测试令牌</option><option value="header">自定义登录头</option></select></label>
+<label class="field" hidden>登录头名称<input class="input" id="projectHeader" placeholder="X-Token" autocomplete="off" spellcheck="false"></label>
+<label class="field" hidden><span id="tokenTitle">临时凭据</span><input class="input" id="projectToken" type="password" autocomplete="off" placeholder="可稍后填写，不保存到项目"></label>
+<p id="originHint" class="notice hint">仅登记来源地址，不从文档自动读取。非本机地址必须使用 HTTPS。</p>
+<p id="projectError" role="alert" class="notice danger" hidden></p>
+<button id="saveProject" class="primary">我有权测试此地址，确认并保存</button>
+<small>保存不会调用业务接口。每次运行仍需核对并单独授权。</small>
+</div></fieldset>
+</dialog>
+<section id="batchPlan" hidden>
+<fieldset id="batchEditor">
+<div class="layout"><div>
+<div class="card">
+<div class="row between"><div class="row"><b class="step">02</b><h2>核对接口</h2></div><label class="check"><input type="checkbox" id="batchAll">全选</label></div>
+<p class="muted smallgap" id="batchCount" role="status"></p>
+<div class="row gap"><button id="acceptSuggestions" class="suggestions primary">接受结构建议</button><small id="suggestionNote"></small></div>
+<p class="muted smallgap">建议仅核对字段类型，不验证业务值。未定位的字段默认不测，可展开手动指定路径。文档里的示例不会作为期望值。</p>
+</div>
+<div id="batchIssues" role="alert" class="notice danger gap" hidden></div>
+<div id="batchList" class="gap"></div>
+</div>
+<aside class="card fields">
+<div class="row between"><h2>集中补项</h2><button id="configureProject" class="link">项目设置 →</button></div>
+<label class="field">项目 / 测试环境<select id="batchTarget"></select></label>
+<p class="notice hint" id="batchDestination"></p>
+<div id="loginBox" class="fields" hidden>
+<label class="field">登录方式<select id="batchMode"><option value="none">请选择</option><option value="bearer">Bearer · 测试令牌</option><option value="header">自定义登录头</option></select></label>
+<label class="field" hidden>登录头名称<input id="batchHeader" class="input" autocomplete="off" spellcheck="false"></label>
+<label class="field" hidden><span id="batchTokenLabel">临时凭据</span><input id="batchToken" class="input" type="password" autocomplete="off"></label>
+<small>凭据仅用于所选项目中标明需要登录的接口，刷新页面或切换环境即清空。</small>
+</div>
+<label class="field">预期 HTTP 状态码 · 全部接口<input id="batchStatus" class="input" inputmode="numeric" placeholder="手动填写，例如 200" autocomplete="off"></label>
+<div id="batchQueries" class="fields"></div>
+<label class="check rule"><input id="batchAuth" type="checkbox"><span id="batchScope">我有权测试并已核对下列请求。</span></label>
+<button id="batchReturn" class="link" hidden>查看上次报告</button>
+<button id="batchRun" class="primary" disabled>开始测试</button>
+<p id="batchHint" class="muted"></p>
+</aside>
+</div>
+</fieldset>
+</section>
+<section id="batchReport" hidden>
+<fieldset id="batchReportBody">
+<div class="card">
+<div class="row between"><h2>测试报告</h2><button id="batchBack">← 返回计划</button></div>
+<p class="muted gap" id="batchWhen"></p>
+<p class="notice hint gap" id="batchProgress" role="status"></p>
+<div class="metrics gap" id="batchMetrics"></div>
+<div class="row between gap"><small>未选择或未就绪的接口未发送请求。仅结构通过不代表业务值正确。</small><button id="batchDownload" disabled>下载精简报告 · JSON</button></div>
+<p class="muted smallgap">导出仅含序号、检查数量、状态与耗时，不含路径、查询值和凭据。证据图按报告生成，不是界面截图。</p>
+</div>
+<div id="batchResults" class="gap"></div>
+</fieldset>
 </section>
 <div class="layout" id="plan" hidden>
 <section class="card">
@@ -263,7 +355,7 @@ function showCase(c,i){
 function edit(){
   if(busy) return;
   clearSpec();draft=null;cases=[];boxes=[];issues=[];clearReport();
-  $('editor').hidden=$('imports').hidden=false;
+  $('editor').hidden=$('imports').hidden=$('project').hidden=$('batchTargetName').hidden=false;
   $('edit').hidden=$('plan').hidden=true;
   $('cases').replaceChildren();
   $('variables').value='';
@@ -275,7 +367,7 @@ async function parse(){
   const markdown=$('md').value;
   if(!markdown.trim() || busy) return;
   busy=true;warn();
-  for(const id of ['parse','upload','sample','md']) $(id).disabled=true;
+  for(const id of ['parse','upload','sample','md','project','batchExample']) $(id).disabled=true;
   try{
     const data=await (await post('parse',{markdown})).json();
     draft=markdown;cases=data.cases;issues=data.issues;boxes=[];
@@ -288,31 +380,463 @@ async function parse(){
     $('notices').hidden=!notices.length;
     $('notices').textContent=notices.length?'请核对以下未作为断言执行的内容或校验范围：\n'+notices.map(x=>'第 '+x.line+' 行：'+x.message).join('\n'):'';
     $('editor').hidden=$('imports').hidden=true;
-    $('plan').hidden=$('edit').hidden=false;
+    $('plan').hidden=$('edit').hidden=false;$('project').hidden=$('batchTargetName').hidden=true;clearLogin();
     updateEnvironment();
   }catch(e){warn(e.message)}
   finally{
-    for(const id of ['parse','upload','sample','md']) $(id).disabled=false;
+    for(const id of ['parse','upload','sample','md','project','batchExample']) $(id).disabled=false;
     lock(false);
   }
 }
-async function loadFile(file){
-  if(!file || busy || $('editor').hidden) return;
-  if(file.size>524288) return warn('请导入不超过 512 KB 的 UTF-8 文档。');
-  if($('md').value.trim() && !confirm('将替换当前编辑区内容，继续吗？')) return;
-  try{
-    $('md').value=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
-    $('filename').textContent=file.name;
-    $('base').value='';
-    $('parse').disabled=!$('md').value.trim();
-    warn($('parse').disabled?'文档内容为空。':'');
-  }catch{warn('文件不是 UTF-8 文本，请转换编码后重试。')}
+// 竖向规格表流程；标准用例及旧单表粘贴入口仍走原流程。
+// 选项和输入只保存在本页。项目持久化请求不包含文档、查询值或凭据。
+let batchDocs=[], batchRows=[], batchData, target, batchDone=false, batchResult, revision=0;
+const getProjects=()=>config.projects || [];
+const envKey=p=>p?.id?'project:'+p.id:p?.baseUrl||'';
+const labelFor=p=>p.name+' · '+p.baseUrl;
+const clearLogin=()=>{$('batchToken').value=$('projectToken').value=''};
+function destOptions(){
+  const t=$('batchTarget');
+  t.replaceChildren(new Option('请选择项目或测试环境',''));
+  for(const p of getProjects())t.add(new Option(labelFor(p),envKey(p)));
+  t.add(new Option('本地演示 · '+config.demo,config.demo));
+  for(const url of config.targets)t.add(new Option(url,url));
+  t.value=envKey(target);
+  $('batchTargetName').textContent=target?labelFor(target):'未选择项目';
 }
-$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';loadFile(f)};
+function switchTarget(next,token=''){
+  clearLogin();
+  target=next;
+  destOptions();
+  $('batchMode').value=next?.auth||'none';
+  $('batchMode').disabled=!!next?.id;
+  $('batchHeader').value=next?.header||'';
+  $('batchHeader').readOnly=!!next?.id;
+  $('batchToken').value=token;
+  if(batchData)buildBatch();
+}
+$('batchTarget').onchange=()=>{
+  const value=$('batchTarget').value;
+  const next=getProjects().find(p=>envKey(p)===value) || (value?{name:value===config.demo?'本地演示':'指定环境',baseUrl:value}:undefined);
+  switchTarget(next);
+};
+function projectOrigin(){
+  const raw=$('projectUrl').value.trim().replace(/\/$/,'');
+  try{if(new URL(raw).origin===raw)return raw}catch{}
+  return '';
+}
+function projectHint(){
+  const auth=$('projectAuth').value, url=projectOrigin();
+  $('projectHeader').parentElement.hidden=auth!=='header';
+  $('projectToken').parentElement.hidden=auth==='none';
+  $('tokenTitle').textContent='本次会话共用登录 · '+(auth==='bearer'?'令牌（不含 Bearer）':'完整头值');
+  $('originHint').textContent=url?'登记 '+url+'。会话凭据仅复用于此项目中需要登录的接口。':'非本机地址只允许 HTTPS，请输入完整来源地址。';
+}
+$('projectAuth').onchange=()=>{$('projectToken').value='';projectHint()};
+$('projectHeader').oninput=$('projectUrl').oninput=()=>{$('projectToken').value='';projectHint()};
+$('projectDrawer').onclose=()=>{$('projectToken').value=''};
+$('projectDrawer').oncancel=e=>{if($('projectBody').disabled)e.preventDefault()};
+$('closeProject').onclick=()=>$('projectDrawer').close();
+function projectError(text=''){
+  $('projectError').textContent=text;$('projectError').hidden=!text;
+}
+function openProject(){
+  if(!config||busy)return;
+  const saved=$('projectSaved');saved.replaceChildren();
+  for(const p of getProjects()){
+    const line=el('div','','rule smallgap'),use=el('button','选择项目','link'),del=el('button','删除','link');
+    use.onclick=()=>{if(envKey(target)!==envKey(p))switchTarget(p);$('projectDrawer').close()};
+    del.onclick=async()=>{
+      if(!confirm('从本机删除项目「'+p.name+'」及其地址配置？'))return;
+      $('projectBody').disabled=true;
+      try{
+        config.projects=(await (await post('projects/delete',{id:p.id})).json()).projects;
+        if(target?.id===p.id)switchTarget();else destOptions();
+        $('projectDrawer').close();
+      }catch(e){projectError(e.message)}
+      finally{$('projectBody').disabled=false}
+    };
+    const actions=el('div','','row between smallgap');actions.append(use,del);
+    line.append(el('p',labelFor(p)),el('small',p.auth==='bearer'?'Bearer':p.header||'无需登录'),actions);saved.append(line);
+  }
+  let i=1;while(getProjects().some(p=>p.name==='测试项目 '+i))i++;
+  $('projectName').value='测试项目 '+i;
+  $('projectUrl').value=$('projectHeader').value=$('projectToken').value='';
+  $('projectAuth').value='none';projectHint();projectError(config.projectError);
+  $('projectDrawer').showModal();$('projectUrl').focus();
+}
+$('project').onclick=$('configureProject').onclick=openProject;
+$('saveProject').onclick=async()=>{
+  if($('projectBody').disabled)return;
+  const name=$('projectName').value.trim(),baseUrl=projectOrigin(),auth=$('projectAuth').value;
+  if(!name||!baseUrl)return projectError('请填写项目别名及标准地址，例如 https://qa.example.com，不含路径和查询值。');
+  $('projectBody').disabled=true;
+  try{
+    const payload={name,baseUrl,auth,authorized:true,confirmedOrigin:baseUrl};
+    if(auth==='header')payload.header=$('projectHeader').value.trim();
+    const {projects}=await (await post('projects',payload)).json();
+    const saved=projects.find(p=>p.name===name&&p.baseUrl===baseUrl);
+    if(!saved)throw Error('项目保存结果不完整，请刷新核对。');
+    config.projects=projects;
+    switchTarget(saved,auth==='none'?'':$('projectToken').value);
+    $('projectDrawer').close();
+  }catch(e){projectError(e.message)}
+  finally{$('projectBody').disabled=false}
+};
+
+// 只允许同项目、同来源、同顺序、同文件名及逐字相同的文档复用本页已确认方案。
+// 读取与解析期间锁定切换和执行；迟到响应不能覆盖后导入的文档。
+function batchLock(state){
+  busy=state;
+  for(const id of ['project','batchEditor','batchReportBody','upload','sample','edit','md','parse','leaveBatch','batchExample'])$(id).disabled=state;
+  if(!state)$('parse').disabled=!$('md').value.trim();
+}
+function forgetReport(){
+  batchResult=undefined;$('batchReturn').hidden=true;
+  $('batchReport').hidden=true;$('batchDownload').disabled=true;
+  $('batchResults').replaceChildren();$('batchMetrics').replaceChildren();
+  $('batchProgress').textContent=$('batchWhen').textContent='';
+  $('batchAuth').checked=false;
+}
+function leaveBatch(){
+  batchDocs=[];batchRows=[];batchData=undefined;batchDone=false;
+  forgetReport();
+  $('batchPlan').hidden=$('leaveBatch').hidden=true;
+  $('batchList').replaceChildren();$('batchQueries').replaceChildren();
+  $('editor').hidden=$('sample').hidden=$('batchExample').hidden=false;
+  $('filename').textContent='';$('md').value='';$('parse').disabled=true;
+  $('batchStatus').value='';$('batchIssues').textContent='';
+  clearLogin();warn();
+}
+$('leaveBatch').onclick=()=>{if(!busy){leaveBatch();$('md').focus()}};
+async function loadFiles(files){
+  if(!files.length||busy||!config||!$('plan').hidden||$('projectDrawer').open)return;
+  if(!$('editor').hidden&&$('md').value.trim()&&!confirm('将替换当前编辑区内容，继续吗？'))return;
+  const at=++revision;
+  batchLock(true);warn();forgetReport();
+  if(batchData)$('batchPlan').hidden=false;
+  try{
+    if(files.length>50||files.reduce((n,f)=>n+f.size,0)>524288)throw Error('一次最多 50 份文档，UTF-8 合计不超过 512 KiB。');
+    const docs=await Promise.all(files.map(async f=>{
+      const bytes=await f.arrayBuffer();
+      try{return {name:f.name,markdown:new TextDecoder('utf-8',{fatal:true}).decode(bytes)}}
+      catch{throw Error('文档不是有效的 UTF-8 文本。')}
+    }));
+    if(at!==revision)return;
+    if(batchDone&&JSON.stringify(docs)===JSON.stringify(batchDocs)){
+      $('filename').textContent=docs.length+' 份 · 已复用同项目相同文档的方案，请重新授权';
+      refreshBatch();return;
+    }
+    const one=docs[0];
+    if(docs.length===1&&!/^\s*\|?\s*地址\s*\|/m.test(one.markdown)){
+      leaveBatch();$('filename').textContent=one.name;$('base').value='';$('md').value=one.markdown;
+      if(!one.markdown.trim())throw Error('文档内容为空。');
+      batchLock(false);await parse();return;
+    }
+    const result=await (await post('parse',{documents:docs})).json();
+    if(at!==revision)return;
+    if(!target?.id)clearLogin();
+    batchData=result;batchDocs=docs;
+    $('filename').textContent=docs.length+' 份 · '+result.specs.length+' 个接口';
+    $('md').value='';$('editor').hidden=$('sample').hidden=$('batchExample').hidden=true;
+    $('leaveBatch').hidden=false;
+    buildBatch();
+  }catch(e){
+    if(at===revision){leaveBatch();warn(e.message||'文档读取或解析失败，请检查文件。')}
+  }finally{
+    if(at===revision){batchLock(false);if(batchData)refreshBatch()}
+  }
+}
+$('file').onchange=e=>{const files=[...e.target.files];e.target.value='';loadFiles(files)};
 $('upload').onclick=()=>$('file').click();
-$('source').ondragover=e=>{e.preventDefault();if(!$('editor').hidden)$('source').classList.add('drag')};
+$('source').ondragover=e=>{e.preventDefault();if(!busy)$('source').classList.add('drag')};
 $('source').ondragleave=()=>$('source').classList.remove('drag');
-$('source').ondrop=e=>{e.preventDefault();$('source').classList.remove('drag');if(config)loadFile(e.dataTransfer.files[0])};
+$('source').ondrop=e=>{e.preventDefault();$('source').classList.remove('drag');loadFiles([...e.dataTransfer.files])};
+$('batchExample').onclick=()=>{
+  const example=['# 演示服务 · 健康检查','| 地址 | 本机演示 |','|---|---|','| 接口地址 | /health |','| 请求方式 | HTTP/GET |','| 是否登录 | 否 |','| 请求头部 | 参数名称 | 参数类型 | 参数说明 | 默认值 | 是否必填 | 版本变更日志 |','| <br> | <br> | <br> |','| 请求参数 | 参数名称 | 参数类型 | 参数说明 | 默认值 | 是否必填 | 版本变更日志 |','| 入参示例 | url?region=local |','| 响应参数 | 参数名称 | 参数类型 | 参数说明 | 默认值 | 是否必选 | 版本变更日志 |','| ok | boolean | 服务就绪 |','| 响应示例 | {"ok":true} |','| 使用备注 | 只用于本机演示。 |'].join('\n');
+  if($('md').value.trim()&&!confirm('将替换当前编辑区内容并切换到本地演示环境，继续吗？'))return;
+  $('md').value='';switchTarget({name:'本地演示',baseUrl:config.demo});
+  loadFiles([new File([example],'spec-demo.md')]);
+};
+function batchInput(parent,label,placeholder='',type='text'){
+  const group=el('label',label,'field'),field=el('input','','input');
+  field.type=type;field.placeholder=placeholder;field.autocomplete='off';field.spellcheck=false;
+  group.append(field);parent.append(group);return field;
+}
+function makeRow(spec,index){
+  const card=el('article','','card'),top=el('div','','row between'),label=el('label','','check');
+  const selected=el('input'),state=el('span','','tag'),why=el('p','','caseState smallgap');
+  selected.type='checkbox';selected.checked=true;selected.dataset.case=spec.id;
+  label.append(selected,el('b','#'+(index+1)+' '+spec.name));top.append(label,state);
+  const path=el('div','','row smallgap');
+  path.append(el('span',spec.method,'verb'),el('code',spec.path),el('small',spec.login?'需要登录':'无需登录'));
+  const fieldBox=el('details','','gap'),summary=el('summary');
+  const count=spec.suggestions.length,total=spec.fields.length;
+  fieldBox.append(summary);
+  card.append(top,el('p',spec.source+' · 第 '+spec.line+' 行','muted'),path,
+    el('p',total+' 个字段 · 唯一定位 '+count+' 个 · 未定位 '+(total-count)+' 个','smallgap muted'),why,fieldBox);
+  const override=batchInput(fieldBox,'单独预期 HTTP 状态码','默认使用右侧统一设置');override.inputMode='numeric';
+  const rules=spec.fields.map(f=>{
+    const box=el('div','','specRow'),l=el('label','','check'),check=el('input');
+    check.type='checkbox';check.dataset.line=f.line;
+    l.append(check,el('span','第 '+f.line+' 行 · '+f.name+' · '+f.type+' · '+(f.path||'未定位')));
+    box.append(l,el('small',f.description));
+    const opts=el('div','','opts'),path=batchInput(opts,'响应路径','请核对唯一路径');
+    path.value=f.path||'';
+    const group=el('label','检查方式','field'),kind=el('select');
+    kind.add(new Option('类型：'+f.type,'type'));kind.add(new Option('存在（可为 null）','exists'));
+    if(!['object','array'].includes(f.type))kind.add(new Option('值等于','equals'));
+    group.append(kind);opts.append(group);
+    const value=batchInput(opts,'预期值','按 '+f.type+' 类型填写');
+    value.parentElement.hidden=true;opts.hidden=true;
+    check.onchange=()=>{opts.hidden=!check.checked};
+    kind.onchange=()=>{value.parentElement.hidden=kind.value!=='equals'};
+    box.append(opts);fieldBox.append(box);
+    return {f,check,opts,path,kind,value};
+  });
+  const group=el('div','','fields');
+  group.append(el('small','#'+(index+1)+' · '+spec.path));
+  const query=spec.query.map((key,i)=>{
+    const field=batchInput(group,'查询参数 · '+key,'填写实际值，不用 URL 编码');
+    field.dataset.query=spec.queryKeys[i];return field;
+  });
+  $('batchQueries').append(group);$('batchList').append(card);
+  return {index,spec,selected,state,why,summary,override,rules,query,group};
+}
+function buildBatch(){
+  forgetReport();batchDone=false;
+  $('batchPlan').hidden=false;$('batchStatus').value='';
+  $('batchList').replaceChildren();$('batchQueries').replaceChildren();
+  const issues=batchData.issues;
+  $('batchIssues').hidden=!issues.length;
+  $('batchIssues').textContent=issues.length?'文档未完整识别，整批不会执行。请修正后重新导入。\n'+
+    issues.map(x=>x.source+' · 第 '+x.line+' 行：'+x.message).join('\n'):'';
+  batchRows=batchData.specs.map(makeRow);
+  refreshBatch();
+}
+function selectedRules(row){
+  return row.rules.filter(r=>r.check.checked).map(r=>({
+    line:r.f.line,path:r.path.value.trim(),kind:r.kind.value,
+    ...(r.kind.value==='equals'?{value:r.value.value}:{})
+  }));
+}
+function validExpectation(rule){
+  const v=rule.value.value;
+  if(!v||v.length>2048)return false;
+  if(rule.f.type==='string')return true;
+  if(rule.f.type==='boolean')return v==='true'||v==='false';
+  try{
+    const n=JSON.parse(v);
+    return Number.isFinite(n)&&(Number.isSafeInteger(n)||(!Number.isInteger(n)&&rule.f.type==='number'));
+  }catch{return false}
+}
+function issueFor(row){
+  if(!row.selected.checked)return '未选择';
+  if(batchData.issues.length)return '文档有误，整批阻断';
+  const missing=[];
+  if(!target)missing.push('测试环境');
+  if(!/^[1-5]\d\d$/.test((row.override.value||$('batchStatus').value).trim()))missing.push('HTTP 预期（100–599）');
+  if(row.spec.login){
+    if($('batchMode').value==='none')missing.push(target?.id?'请选择带登录方式的项目':'登录方式');
+    else{
+      if($('batchMode').value==='header'&&!$('batchHeader').value.trim())missing.push('登录头名称');
+      if(!$('batchToken').value.trim())missing.push('临时凭据');
+      else if($('batchToken').value.length>8192)missing.push('凭据最多 8192 个字符');
+      else if(!/^[\x20-\x7e]+$/.test($('batchToken').value)||$('batchToken').value.trim()!==$('batchToken').value)
+        missing.push('凭据限单行可打印 ASCII，首尾无空格');
+    }
+  }
+  row.query.forEach((q,i)=>{
+    if(!q.value.trim())missing.push(row.spec.query[i]);
+    else if(q.value.length>8192)missing.push(row.spec.query[i]+' 最多 8192 个字符');
+  });
+  try{
+    const query=row.query.map((q,i)=>row.spec.query[i]+'='+encodeURIComponent(q.value)).join('&');
+    if(row.spec.path.length+1+query.length>8192)missing.push('编码后路径与参数合计最多 8192 个字符');
+  }catch{missing.push('查询参数编码无效')}
+  const checks=selectedRules(row);
+  if(!checks.length)missing.push('至少一项检查');
+  if(checks.some(c=>!c.path))missing.push('字段路径');
+  if(new Set(checks.map(c=>c.path)).size!==checks.length)missing.push('请核对重复的字段路径');
+  if(row.rules.some(r=>r.check.checked&&r.kind.value==='equals'&&!validExpectation(r)))
+    missing.push('请填写与字段类型相符的预期值');
+  return missing.length?'待补：'+missing.join('、'):'';
+}
+const readyRows=()=>batchRows.filter(r=>!issueFor(r));
+const pendingRules=r=>r.rules.filter(c=>c.f.path&&!c.check.checked&&c.path.value===c.f.path&&c.kind.value==='type');
+function refreshBatch(){
+  if(!batchData)return;
+  const total=batchRows.length,chosen=batchRows.filter(r=>r.selected.checked);
+  const n=chosen.length,ready=readyRows(),left=total-ready.length;
+  $('batchAll').checked=!!n&&n===total;
+  $('batchAll').indeterminate=!!n&&n<total;
+  $('batchAll').disabled=!total;
+  const proposals=chosen.flatMap(pendingRules).length;
+  $('acceptSuggestions').disabled=!proposals||!!batchData.issues.length;
+  $('acceptSuggestions').textContent='接受结构建议'+(proposals?' · '+proposals+' 项':'');
+  $('suggestionNote').textContent='已选 '+chosen.reduce((n,r)=>n+selectedRules(r).length,0)+' 项检查';
+  $('batchCount').textContent='已选 '+n+' / '+total+' 个接口 · 就绪 '+ready.length+' 个 · 待补 '+(n-ready.length)+' 个';
+  for(const row of batchRows){
+    const issue=issueFor(row),selected=row.selected.checked;
+    row.state.className='tag'+(!selected?'':issue?' warning':' passed');
+    row.state.textContent=!selected?'未选择':issue?'未就绪':'已就绪';
+    row.why.textContent=selected?issue:'';
+    row.why.hidden=!issue||!selected;
+    row.group.hidden=!selected||!row.query.length;
+    const checks=selectedRules(row),equal=checks.filter(c=>c.kind==='equals').length;
+    row.summary.textContent='调整检查 · 结构 '+(checks.length-equal)+' 项 · 值匹配 '+equal+' 项 · 未选 '+(row.rules.length-checks.length)+' 项';
+  }
+  const mode=$('batchMode').value;
+  $('batchDestination').textContent=target?labelFor(target):'先选择已授权环境，或打开项目设置登记测试地址。';
+  $('loginBox').hidden=!chosen.some(r=>r.spec.login);
+  $('batchHeader').parentElement.hidden=mode!=='header';
+  $('batchToken').parentElement.hidden=mode==='none';
+  $('batchTokenLabel').textContent='本次会话共用登录 · '+(mode==='bearer'?'令牌（不含 Bearer）':'完整头值');
+  $('batchScope').textContent='我有权测试，确认发送请求至 '+(target?target.baseUrl:'所选环境')+'，已核对接口 '+(ready.map(r=>'#'+(r.index+1)).join('、')||'（无就绪项）')+
+    (ready.some(r=>r.spec.login)?'，同意向上述需登录接口发送本项目临时凭据。':'。');
+  $('batchAuth').disabled=!ready.length;
+  $('batchRun').disabled=busy||!ready.length||!$('batchAuth').checked;
+  $('batchRun').textContent=left?'仅测试就绪 '+ready.length+' 条 · 另 '+left+' 条未测':'开始测试 · '+ready.length+' 条';
+  $('batchHint').textContent=left?'缺项或未选择的接口不会执行。服务端仍会重新核对所有已提交条件。':'仅按顺序发送已核对的 GET。不会自动重试。';
+}
+function changedBatch(){
+  batchDone=false;forgetReport();warn();refreshBatch();
+}
+$('batchAll').onchange=()=>batchRows.forEach(r=>r.selected.checked=$('batchAll').checked);
+$('batchMode').onchange=clearLogin;
+$('batchHeader').oninput=clearLogin;
+$('batchEditor').oninput=e=>{
+  if(e.target.matches('input:not([type=checkbox])'))changedBatch();
+};
+$('batchEditor').onchange=e=>{
+  if(e.target===$('batchAuth'))refreshBatch();
+  else if(e.target.matches('select,input[type=checkbox]'))changedBatch();
+};
+$('acceptSuggestions').onclick=()=>{
+  for(const row of batchRows.filter(r=>r.selected.checked)){
+    for(const rule of pendingRules(row)){rule.check.checked=true;rule.opts.hidden=false}
+  }
+  changedBatch();
+};
+$('batchReturn').onclick=()=>{
+  if(!batchResult||busy)return;
+  $('batchAuth').checked=false;$('batchPlan').hidden=true;$('batchReport').hidden=false;
+  $('batchReport').scrollIntoView();
+};
+$('batchBack').onclick=()=>{
+  $('batchReport').hidden=true;$('batchPlan').hidden=false;$('batchReturn').hidden=!batchResult;
+  $('batchAuth').checked=false;refreshBatch();$('batchPlan').scrollIntoView();
+};
+const batchLabels={structure:'仅结构通过',passed:'已选值通过',failed:'断言失败',error:'请求错误',blocked:'执行受阻',untested:'未执行'};
+function batchState(r){return !r?'untested':r.status==='passed'&&!r.fieldSummary.equality?'structure':r.status}
+function showBatchReport(result){
+  $('batchResults').replaceChildren();
+  const stats={structure:0,passed:0,failed:0,blocked:0,untested:0};
+  for(const row of batchRows){
+    const {index,spec}=row,data=result.rows.get(spec.id),state=batchState(data);
+    const card=el('article','','card');
+    stats[state==='error'?'failed':state]++;
+    if(data){
+      addResult({...data,index},card);
+      if(result.previous?.has(spec.id))card.append(el('p','上次结果：'+result.previous.get(spec.id)+'。本次仅复测此项。','notice hint smallgap'));
+      if(['failed','error'].includes(state)){
+        const retry=el('button','同环境复测此项','gap');
+        retry.onclick=()=>executeBatch(row);
+        card.append(retry);
+      }
+    }else{
+      const heading=el('div','','row');
+      heading.append(el('span','未执行','tag warning'),el('b','#'+(index+1)+' '+spec.name));
+      card.append(heading,el('p',result.untested.get(spec.id)+' · '+spec.fields.length+' 个字段均未测','muted smallgap'));
+    }
+    $('batchResults').append(card);
+  }
+  $('batchMetrics').replaceChildren(...Object.entries(stats).map(([status,count])=>{
+    const tile=el('div',status==='failed'?'失败 / 错误':batchLabels[status],status==='untested'?'hint':status);
+    tile.append(el('b',String(count)));return tile;
+  }));
+  $('batchDownload').disabled=false;
+  $('batchProgress').textContent='文档共 '+batchRows.length+' 个接口 · 本批返回 '+result.rows.size+' 条结果 · 未执行 '+stats.untested+' 条。';
+}
+async function executeBatch(single){
+  if(busy||!target||!batchData||batchData.issues.length)return;
+  if(single){
+    const previous=batchResult?.rows.get(single.spec.id);
+    if(!batchRows.includes(single)||issueFor(single)||!['failed','error'].includes(previous?.status)||
+       previous.method!=='GET'||batchResult.environment!==envKey(target))return;
+    if(!confirm('授权在 '+labelFor(target)+' 仅复测 #'+(single.index+1)+' GET '+single.spec.path+
+      '？使用原条件'+(single.spec.login?'及当前项目临时凭据':'')+'。其他接口不会发送，继续将替换本批报告。'))return;
+  }else if(!$('batchAuth').checked||$('batchRun').disabled)return;
+  const active=single?[single]:readyRows();
+  if(!active.length)return;
+  const vars={},batchOptions=active.map(row=>{
+    const {spec,query}=row;
+    const opt={id:spec.id,status:Number(row.override.value||$('batchStatus').value),checks:selectedRules(row)};
+    query.forEach((q,i)=>vars[spec.queryKeys[i]]=q.value);
+    if(spec.login){
+      opt.auth=$('batchMode').value;
+      if(opt.auth==='header')opt.header=$('batchHeader').value.trim();
+      vars[spec.credentialKey]=$('batchToken').value;
+    }
+    return opt;
+  });
+  const body={documents:batchDocs,batchOptions,authorized:true,baseUrl:target.baseUrl,variablesJson:JSON.stringify(vars),
+    ...(target.id?{projectId:target.id}:{}),readyOnly:active.length!==batchRows.length};
+  const result={rows:new Map(),untested:new Map(),environment:envKey(target),startedAt:new Date().toISOString()};
+  if(single)result.previous=new Map([[single.spec.id,batchLabels[batchState(batchResult.rows.get(single.spec.id))]]]);
+  for(const row of batchRows)if(!active.includes(row))result.untested.set(row.spec.id,single?'本次只复测其他接口':issueFor(row));
+  forgetReport();batchLock(true);warn();
+  $('batchPlan').hidden=true;$('batchReport').hidden=false;
+  $('batchWhen').textContent=labelFor(target)+' · '+new Date(result.startedAt).toLocaleString('zh-CN');
+  $('batchProgress').textContent='正在核对并执行 '+active.length+' 条请求…';
+  $('batchReport').scrollIntoView();
+  try{
+    const response=await post('run',body);
+    const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer='',summary;
+    for(;;){
+      const {done,value}=await reader.read();if(done)break;
+      buffer+=value;const lines=buffer.split('\n');buffer=lines.pop();
+      for(const line of lines){
+        const {type,data}=JSON.parse(line);
+        if(type==='error')throw Error(data);
+        if(type==='result'){
+          if(data.specId!==active[result.rows.size]?.spec.id||!data.fieldSummary||summary)throw Error('报告顺序异常，核对后再重试。');
+          result.rows.set(data.specId,data);
+          $('batchProgress').textContent='已返回 '+result.rows.size+' / '+active.length+' 条结果';
+        }
+        if(type==='summary')summary=data;
+      }
+    }
+    if(buffer||!summary||summary.total!==active.length||result.rows.size!==active.length||
+      summary.documented!==batchRows.length||summary.untested!==result.untested.size)
+      throw Error('报告不完整，请核对已发生的请求。');
+    batchResult=result;batchDone=true;showBatchReport(result);
+  }catch(e){
+    forgetReport();$('batchPlan').hidden=false;
+    warn((e.message||'服务连接中断。')+' 本批未完成，请先核对已发送的请求。');
+  }finally{batchLock(false);refreshBatch()}
+}
+$('batchRun').onclick=()=>executeBatch();
+$('batchDownload').onclick=()=>{
+  if(!batchResult||busy)return;
+  const rows=batchRows.map(({index,spec})=>{
+    const r=batchResult.rows.get(spec.id);
+    return {number:index+1,status:batchState(r),httpStatus:r?.httpStatus,durationMs:r?.durationMs,
+      fieldSummary:r?.fieldSummary||{documented:spec.fields.length,executed:0}};
+  });
+  const report={startedAt:batchResult.startedAt,documented:rows.length,untested:batchResult.untested.size,rows};
+  const link=el('a');link.href=URL.createObjectURL(new Blob([pretty(report)],{type:'application/json'}));
+  link.download='spec-report-'+report.startedAt.slice(0,19).replaceAll(':','-')+'.json';
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+};
+window.addEventListener('pagehide',()=>{
+  clearLogin();$('variables').value='';
+  for(const r of runtime)r.input.value='';
+  for(const row of batchRows)for(const q of row.query)q.value='';
+  resetPermission();$('batchAuth').checked=false;batchDone=false;
+});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 $('md').oninput=()=>{$('parse').disabled=!config || !$('md').value.trim();$('filename').textContent='编辑中'};
 $('sample').onclick=()=>{
   if($('md').value.trim() && !confirm('将替换当前编辑区内容，继续吗？'))return;
@@ -335,13 +859,15 @@ function updateStats(total){
   $('progress').textContent=complete?'上一批已完成 '+results.length+' 条（不随当前勾选变化）':'已返回 '+results.length+' / '+total;
   $('bar').max=total;$('bar').value=results.length;
   $('stats').replaceChildren(...Object.entries(labels).map(([key,name])=>{
-    const tile=el('div',name,key);tile.append(el('b',String(results.filter(x=>x.status===key).length)));return tile;
+    const structure=key==='passed'&&results.some(r=>r.fieldSummary&&!r.fieldSummary.equality);
+    const tile=el('div',structure?'仅结构通过':name,structure?'tag':key);tile.append(el('b',String(results.filter(x=>x.status===key).length)));return tile;
   }));
 }
-function addResult(r){
+function addResult(r,container=$('entries')){
   const details=el('details','','entry');
   const title=el('summary');
-  title.append(el('span',labels[r.status],'tag '+r.status),el('strong',(r.index+1)+'. '+r.name),el('small',(r.httpStatus?'HTTP '+r.httpStatus+' · ':'')+r.durationMs+' ms'));
+  const onlyStructure=r.status==='passed'&&r.fieldSummary&&!r.fieldSummary.equality;
+  title.append(el('span',onlyStructure?'仅结构通过':r.status==='passed'&&r.fieldSummary?'已选值通过':labels[r.status],onlyStructure?'tag':'tag '+r.status),el('strong',(r.index+1)+'. '+r.name),el('small',(r.httpStatus?'HTTP '+r.httpStatus+' · ':'')+r.durationMs+' ms'));
   if(r.fieldSummary){
     const f=r.fieldSummary;
     title.append(el('small','已测 '+f.executed+'/'+f.documented+' 个字段'+(f.equality?' · 选定值检查 '+f.equality+' 项':' · 未校验业务值')));
@@ -374,8 +900,8 @@ function addResult(r){
   if(r.responsePreview)details.append(el('pre',r.responsePreview));
   if(r.status!=='passed')details.open=true;
   details.dataset.status=r.status;
-  details.hidden=$('failedOnly').checked && r.status==='passed';
-  $('entries').append(details);
+  details.hidden=container===$('entries')&&$('failedOnly').checked && r.status==='passed';
+  container.append(details);
 }
 $('failedOnly').onchange=()=>{
   for(const row of $('entries').children) row.hidden=$('failedOnly').checked && row.dataset.status==='passed';
@@ -424,7 +950,7 @@ async function execute(retry=false){
     complete=false;
     $('progress').textContent='未完成，请核对已发送的请求';
     warn(e.message || '连接中断，请检查本机服务。');
-  }finally{$('write').checked=false;lock(false)}
+  }finally{resetPermission();lock(false)}
 }
 $('run').onclick=()=>execute();
 $('retry').onclick=()=>execute(true);
@@ -448,7 +974,7 @@ $('download').onclick=()=>{
     $('local').replaceChildren(el('span','','dot'),document.createTextNode('本机服务已连接'));
     $('base').add(new Option('本地演示服务',config.demo));
     config.targets.forEach(s=>$('base').add(new Option(s,s)));
-    $('sample').disabled=$('upload').disabled=false;
+    destOptions();$('project').disabled=$('batchExample').disabled=$('sample').disabled=$('upload').disabled=false;
     $('parse').disabled=!$('md').value.trim();
     resetPermission();
   }catch{

@@ -1,4 +1,7 @@
 import { createServer } from 'node:http';
+import { chmod, lstat, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { startServer, renderEvidence } from './server.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -128,4 +131,190 @@ test('拦截时证据图如实显示已选但未执行，拒绝回显任意字�
   assert.match(svg,/字段检查未执行，业务值未验证/);
   const forged=renderEvidence({status:'failed',fieldSummary:{...scope,documented:'<script>PRIVATE</script>'}},1,'2026-01-01T00:00:00Z');
   assert.doesNotMatch(forged,/PRIVATE|script/);
+});
+
+
+const sampleSpec=await readFile(new URL('./spec-sample.md',import.meta.url),'utf8');
+const doc=(name,path,login=true)=>({name,markdown:sampleSpec.replace('/health',path)
+  .replace('是否登录 | 否','是否登录 | '+(login?'是':'否'))});
+
+async function projectClient(t) {
+  const parent=await mkdtemp(join(tmpdir(),'project-config-'));
+  const projectDir=join(parent,'store'), sent=[];
+  const target=createServer((req,res)=>{
+    sent.push([req.method,req.url,req.headers.authorization,req.headers['x-session']]);
+    if (req.url.startsWith('/redirect')) return res.writeHead(302,{Location:'/not-allowed'}).end();
+    res.writeHead(200,{'Content-Type':'application/json'}).end('{"ok":true}');
+  });
+  await new Promise(resolve=>target.listen(0,'127.0.0.1',resolve));
+  const baseUrl='http://127.0.0.1:'+target.address().port;
+  const project={name:'测试项目 1',baseUrl,confirmedOrigin:baseUrl,authorized:true,auth:'bearer'};
+  let app;
+  t.after(async()=>{
+    await app?.close();
+    await new Promise(r=>target.close(r));
+    await rm(parent,{recursive:true,force:true});
+  });
+  async function connect(targets=[]) {
+    await app?.close();
+    app=await startServer({port:0,projectDir,targets});
+    const url=app.url;
+    const config=()=>fetch(url+'/api/config').then(r=>r.json());
+    const {secret,demo}=await config();
+    const post=(path,data,extra={})=>fetch(url+'/api/'+path,{method:'POST',headers:{
+      'Content-Type':'application/json','X-MD-Session':secret,Origin:url,...extra},body:JSON.stringify(data)});
+    const save=async p=>{
+      const response=await post('projects',p);
+      assert.equal(response.status,200);
+      return (await response.json()).projects.at(-1);
+    };
+    return {url,config,post,save,demo};
+  }
+  return {connect,projectDir,file:join(projectDir,'projects.json'),parent,baseUrl,sent,project};
+}
+
+async function readBatch(response) {
+  const text=await response.text();
+  assert.equal(response.status,200,text);
+  assert.doesNotMatch(text,/private-marker|local-only-key|second-secret/);
+  return text.trim().split('\n').map(line=>JSON.parse(line).data);
+}
+
+test('项目只保存非敏感配置：精确授权、同源、跨重启、删除与重建后旧 ID 不可用',async t=>{
+  const {connect,baseUrl,project,projectDir,file,sent}=await projectClient(t);
+  const {url,config,post,save,demo}=await connect();
+  assert.deepEqual((await config()).projects,[]);
+  assert.equal((await fetch(url+'/api/config',{headers:{'Sec-Fetch-Site':'same-site'}})).status,403);
+  for(const headers of [{Origin:'http://localhost'},{'X-MD-Session':'bad'},{'Sec-Fetch-Site':'cross-site'}])
+    assert.equal((await post('projects',project,headers)).status,403);
+  for(const address of [url,demo,baseUrl+'/',baseUrl+'?id=1',baseUrl+'/path',baseUrl+'#fragment',
+    'http://127.1','http://localhost:0','http://insecure.invalid','https://user:pw@qa.invalid','file:///tmp/x',
+    'https://%71a.invalid','https://169.254.169.254','https://[::]']){
+    assert.equal((await post('projects',{...project,baseUrl:address,confirmedOrigin:address})).status,400,address);
+  }
+  for(const invalid of [{authorized:'true'},{confirmedOrigin:demo},{token:'private-marker'},
+    {markdown:sampleSpec},{variables:{}},{name:'<script>'},{auth:'basic'},{header:'X-A'},
+    {auth:'header',header:'Connection'},{auth:'header',header:'X-Forwarded-For'}]){
+    assert.equal((await post('projects',{...project,...invalid})).status,400);
+  }
+  assert.deepEqual((await config()).projects,[]);
+  const saved=await save(project);
+  assert.deepEqual(saved,{name:project.name,baseUrl,auth:'bearer',id:saved.id});
+  assert.equal((await post('projects',project)).status,400);
+  assert.equal((await lstat(projectDir)).mode&0o777,0o700);
+  assert.equal((await lstat(file)).mode&0o777,0o600);
+  assert.deepEqual(await readdir(projectDir),['projects.json']);
+  assert.deepEqual(JSON.parse(await readFile(file,'utf8')),[saved]);
+  const fresh=await connect([baseUrl]);
+  assert.deepEqual((await fresh.config()).projects,[saved]);
+  const id=saved.id;
+  assert.equal((await fresh.post('projects/delete',{id})).status,200);
+  assert.deepEqual((await fresh.config()).projects,[]);
+  const nextId=(await fresh.save(project)).id;
+  assert.notEqual(nextId,id);
+  const run={projectId:id,baseUrl,authorized:true,markdown:'GET /health\n状态码: 200',selection:[0]};
+  assert.equal((await fresh.post('run',run)).status,400);
+  assert.equal((await fresh.post('run',{...run,projectId:nextId,auth:'none'})).status,400);
+  assert.deepEqual(sent,[]);
+  const results=await readBatch(await fresh.post('run',{...run,projectId:nextId}));
+  assert.equal(results.at(-1).passed,1);
+});
+
+test('配置目录、文件链接或权限不安全时禁止读取与覆盖，不阻止演示',async t=>{
+  const {connect,projectDir,parent,file,project}=await projectClient(t);
+  const {config,post,save,demo}=await connect();
+  await save(project);
+  const locked=async()=>{
+    const c=await config();
+    assert.ok(c.projectError);
+    assert.deepEqual(c.projects,[]);
+    assert.equal((await post('projects',{...project,name:'另一个项目'})).status,400);
+  };
+  await chmod(file,0o644);
+  await locked();
+  const other=join(parent,'other');
+  await writeFile(other,'[]',{mode:0o600});
+  await rm(file);
+  await symlink(other,file);
+  await locked();
+  assert.equal(await readFile(other,'utf8'),'[]');
+  await rm(projectDir,{recursive:true});
+  await symlink(parent,projectDir);
+  await locked();
+  assert.equal((await readBatch(await post('run',{baseUrl:demo,authorized:true,selection:[0],
+    markdown:'GET /health\n状态码: 200'}))).at(-1).passed,1);
+});
+
+test('批量 GET 原文复核：错项目、凭据、重复规则、结构歧义和末项参数错误均零请求',async t=>{
+  const {connect,baseUrl,project,sent,file}=await projectClient(t);
+  const {config,post,save,demo}=await connect();
+  const documents=[doc('一.md','/first'),doc('二.md','/second')];
+  const preview=await (await post('parse',{documents})).json();
+  assert.equal(preview.specs.length,2);
+  assert.deepEqual(preview.cases,[]);
+  assert.deepEqual((await config()).projects,[]);
+  const batchOptions=preview.specs.map(({id,suggestions})=>({id,status:200,checks:suggestions,auth:'bearer'}));
+  const variables={spec1Query0:'a&b',spec1Credential:'private-marker',spec2Query0:'local-only-key',spec2Credential:'second-secret'};
+  const vars=changes=>({variablesJson:JSON.stringify({...variables,...changes})});
+  const projectId=(await save(project)).id;
+  const run={documents,batchOptions,baseUrl,projectId,authorized:true,...vars({})};
+  const [a,b]=batchOptions;
+  for (const bad of [
+    {authorized:false},{baseUrl:demo},{projectId:'missing'},{projectId:undefined},{selection:[0]},{allowWrite:true},
+    {project},{cases:[{method:'GET',path:'/not-allowed'}]},{batchOptions:undefined},{batchOptions:[]},
+    {batchOptions:[a,a]},{batchOptions:[b,a]},{batchOptions:[a,{...b,auth:'header',header:'X-Test'}]},
+    {batchOptions:[a,{...b,checks:[]}]},{batchOptions:[a],readyOnly:'true'},{batchOptions:[a]},
+    {batchOptions:[a],readyOnly:true}, // 未选中项不得附带变量
+    {documents:[documents[0],doc('二.md','//invalid')]},
+    {documents:[documents[0],{...documents[1],markdown:documents[1].markdown+'\n断言 ok=false'}],batchOptions:[a],readyOnly:true},
+    vars({spec2Credential:undefined}),vars({spec2Credential:'bad\nheader'}),vars({spec2Credential:'中文'}),
+    vars({spec2Query0:'中文'.repeat(600)}),vars({spec2Query0:'\ud800'}),vars({spec2Query0:' '}),
+    {variablesJson:'{"key":1,"key":2}'},{variablesJson:'{"key":9007199254740993}'}
+  ]){
+    const response=await post('run',{...run,...bad});
+    assert.equal(response.status,400,Object.keys(bad).join(','));
+    assert.doesNotMatch(await response.text(),/private-marker|second-secret/);
+  }
+  assert.deepEqual(sent,[]);
+  const [one,two,summary]=await readBatch(await post('run',run));
+  assert.deepEqual(sent,[['GET','/first?region=a%26b','Bearer private-marker',undefined],
+    ['GET','/second?region=local-only-key','Bearer second-secret',undefined]]);
+  assert.deepEqual([one.specId,two.specId],['spec-1','spec-2']);
+  assert.deepEqual(two.fieldSummary,{documented:1,selected:1,executed:1,equality:0});
+  assert.match(two.evidenceSvg,/未验证业务值/);
+  assert.deepEqual(summary,{total:2,passed:2,failed:0,blocked:0,error:0,documented:2,untested:0,untestedIds:[]});
+  assert.doesNotMatch(await readFile(file,'utf8'),/private-marker|local-only-key|second-secret|\.md|health|\/second/);
+  assert.equal((await post('run',{...run,variablesJson:'{}'})).status,400);
+  assert.equal(sent.length,2);
+});
+
+test('多表明确只执行第 2、3 项：原编号、源文件行、业务失败与重定向拦截保持可区分',async t=>{
+  const {connect,baseUrl,project,sent}=await projectClient(t);
+  const {post,save}=await connect();
+  const documents=[doc('一.md','/skip'),doc('二.md','/second')];
+  documents[1].markdown+='\n'+doc('二.md','/redirect',false).markdown;
+  const {specs}=await (await post('parse',{documents})).json();
+  const [,b,c]=specs;
+  const batchOptions=[
+    {id:b.id,status:200,checks:[{...b.suggestions[0],kind:'equals',value:'false'}],auth:'header',header:'X-Session'},
+    {id:c.id,status:200,checks:c.suggestions}
+  ];
+  const projectId=(await save({...project,auth:'header',header:'X-Session'})).id;
+  const payload={documents,batchOptions,baseUrl,projectId,authorized:true,
+    variablesJson:JSON.stringify({spec2Credential:'second-secret',spec2Query0:'xy',spec3Query0:'ab'})};
+  assert.equal((await post('run',payload)).status,400);
+  assert.deepEqual(sent,[]);
+  const [fail,block,summary]=await readBatch(await post('run',{...payload,readyOnly:true}));
+  assert.deepEqual(sent,[['GET','/second?region=xy',undefined,'second-secret'],['GET','/redirect?region=ab',undefined,undefined]]);
+  assert.equal(fail.status,'failed');
+  assert.equal(fail.specId,'spec-2');
+  assert.equal(fail.sourceIndex,1);
+  assert.equal(fail.fieldSummary.equality,1);
+  assert.match(fail.evidenceSvg,/用例 #2/);
+  assert.equal(block.status,'blocked');
+  assert.equal(block.sourceLine,c.line);
+  assert.ok(block.sourceLine>fail.sourceLine);
+  assert.equal(block.fieldSummary.executed,0);
+  assert.match(block.evidenceSvg,/用例 #3/);
+  assert.deepEqual(summary,{total:2,passed:0,failed:1,blocked:1,error:0,documented:3,untested:1,untestedIds:['spec-1']});
 });

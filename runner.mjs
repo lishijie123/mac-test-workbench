@@ -14,6 +14,10 @@ const isScalar = x => typeof x === 'string' || typeof x === 'boolean' || safeNum
 const isVariable = k => /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(k) && !forbidden.has(k);
 const MASK = '••••';
 
+export function allowedHeaderName(name) {
+  return !unsafeHeader.test(name) && !forbidden.has(name.toLowerCase());
+}
+
 class Blocked extends Error {}
 function requireSafe(condition, message) {
   if (!condition) throw new Blocked(message);
@@ -98,7 +102,7 @@ function prepare(item, origin, vars, allowWrite) {
   requireSafe(item.headers === undefined || isObject(item.headers), '请求头必须是对象。');
   for (const [key, value] of Object.entries(item.headers ?? {})) {
     const name = key.toLowerCase();
-    requireSafe(!unsafeHeader.test(name) && !forbidden.has(name) && !Object.hasOwn(headers, name), '不允许此请求头或重复请求头。');
+    requireSafe(allowedHeaderName(name) && !Object.hasOwn(headers, name), '不允许此请求头或重复请求头。');
     requireSafe(typeof value === 'string', '请求头的值必须是字符串。');
     const text = substitute(value, vars, 'text');
     try { validateHeaderName(name); validateHeaderValue(name, text); }
@@ -280,14 +284,29 @@ function preflightWrites(cases, origin, vars) {
   }
 }
 
-export async function runCases({ cases, baseUrl, variables = {}, allowWrite = false, timeoutMs = 5000, signal }, onEvent = () => {}) {
+// 所有查询值和凭据均已显式提供，按实际编码后的 URL 和请求头做整批预检，不发包。
+export function preflightSpecBatch(cases, baseUrl, variables) {
+  const origin = validateBaseUrl(baseUrl);
+  const vars = new Map(Object.entries(variables));
+  for (const [index,item] of cases.entries()) {
+    try {
+      requireSafe(item.method === 'GET', '规格只支持 GET。');
+      prepare(item, origin, vars, false);
+    } catch {
+      throw new Blocked('整批未发送：所选第 ' + (index+1) + ' 条的参数、请求头或编码后地址无效。');
+    }
+  }
+}
+
+export async function runCases({ cases, baseUrl, variables = {}, allowWrite = false, timeoutMs = 5000, signal, specBatch = false }, onEvent = () => {}) {
   requireSafe(Array.isArray(cases) && cases.length <= MAX_CASES, '每次最多运行 50 条用例。');
   const vars = new Map();
   let origin, invalid;
   try {
     origin = validateBaseUrl(baseUrl);
     requireSafe(Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 30000, '超时时间应为 1 到 30000 毫秒。');
-    requireSafe(isObject(variables) && Object.keys(variables).length <= 100, '请提供不超过 100 项的变量对象。');
+    const limit = specBatch === true && cases.every(c=>c?.method==='GET') ? MAX_CASES * 21 : 100;
+    requireSafe(isObject(variables) && Object.keys(variables).length <= limit, '请提供不超过 ' + limit + ' 项的变量对象。');
     for (const [key, value] of Object.entries(variables)) {
       if (typeof value === 'number') requireSafe(safeNumber(value), '运行变量：' + numberError);
       requireSafe(isVariable(key) && isScalar(value) && String(value).length <= 8192, '存在无效的变量名或变量值。');

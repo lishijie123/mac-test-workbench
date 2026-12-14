@@ -41,7 +41,7 @@ test('真实 Chromium 操作工作台：选择范围、报告失效和变量原�
   const app = await startServer({ port:0, targets:[base] });
   t.after(app.close);
   const api = async markdown => {
-    await page.goto(app.url);
+    await page.goto(app.url+'/advanced');
     await page.fill('#md', markdown);
     await page.click('#parse');
     await page.waitForSelector('#plan');

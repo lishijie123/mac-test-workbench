@@ -98,7 +98,7 @@ test('缺少网页模块时入口明确降级，接口模块仍可用', async t 
   const tmp = await mkdtemp(join(tmpdir(), 'test-workbench-'));
   const entry = join(tmp, 'workbench.mjs');
   t.after(() => rm(tmp, {recursive:true, force:true}));
-  for (const file of ['workbench.mjs','server.mjs','runner.mjs','parser.mjs','spec.mjs','project-config.mjs','spec-batch.mjs','scenario-plan.mjs','scenario-server.mjs','smart-plan.mjs','smart-server.mjs','fixture.mjs','index.html','sample.md']) {
+  for (const file of ['workbench.mjs','server.mjs','runner.mjs','parser.mjs','spec.mjs','project-config.mjs','spec-batch.mjs','scenario-plan.mjs','scenario-server.mjs','smart-plan.mjs','smart-server.mjs','fixture.mjs','guided.html','index.html','sample.md']) {
     await copyFile(new URL(file,import.meta.url), join(tmp,file));
   }
   const {startWorkbench: launch} = await import(pathToFileURL(entry));

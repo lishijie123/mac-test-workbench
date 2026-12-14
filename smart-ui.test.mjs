@@ -73,7 +73,7 @@ test('Chromium：智能首测的真实匿名请求、逐次登录授权及观察
     assert.equal(calls.length,n+1);
     return p.innerText('#smartReport');
   };
-  await p.goto(server.url);
+  await p.goto(server.url+'/advanced');
   await p.waitForSelector('#upload:enabled');
   assert.equal(await p.innerText('#guideStep'),'1/4');
   assert.match(await p.innerText('#guideText'),/只需设置一次/);
@@ -207,7 +207,7 @@ test('Chromium：智能首测的真实匿名请求、逐次登录授权及观察
   assert.deepEqual(await storage(),[{'api-guide-v1':'off'},{'api-guide-v1':'seen'}]);
   const fresh=await p.context().newPage();
   await fresh.setViewportSize({width:320,height:700});
-  await fresh.goto(server.url);await fresh.waitForSelector('#guideToggle:enabled');
+  await fresh.goto(server.url+'/advanced');await fresh.waitForSelector('#guideToggle:enabled');
   assert.ok(!await fresh.isVisible('#firstGuide'));
   await fresh.locator('#guideToggle').focus();await fresh.keyboard.press('Enter');
   assert.ok(await fresh.isVisible('#firstGuide'));

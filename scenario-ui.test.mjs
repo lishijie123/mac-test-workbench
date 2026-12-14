@@ -76,7 +76,7 @@ test('Chromium：业务状态、身份配对、匿名隔离、合并请求与单
     for(const tag of tags)await p.locator('#identities article').nth(slot).locator('[data-tag="'+tag+'"]').check();
   };
   const noOverflow=async()=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await p.goto(server.url);
+  await p.goto(server.url+'/advanced');
   await p.waitForSelector('#upload:enabled');
   await upload();
   assert.equal(await p.locator('[data-scenario]').count(),6);

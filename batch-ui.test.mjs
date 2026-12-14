@@ -57,7 +57,7 @@ test('Chromium：真实本机规格表导入、项目会话、选择与重导、
   };
   const checks=selector=>p.locator(selector).count();
   const noOverflow=async()=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await p.goto(server.url);
+  await p.goto(server.url+'/advanced');
   await p.waitForSelector('#upload:enabled');
   await upload(spec);
   assert.equal(await checks('#batchList [data-line]'),9);

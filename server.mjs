@@ -8,7 +8,7 @@ import { parseMarkdown, parseSafeJson } from './parser.mjs';
 import { runCases, preflightSpecBatch } from './runner.mjs';
 import { parseSpecBatch } from './spec-batch.mjs';
 import { projectStore, checkDestination, InputError, requireInput } from './project-config.mjs';
-import { prepareScenarios, previewScenarios, runScenarios } from './scenario-server.mjs';
+import { prepareGuided, prepareScenarios, previewScenarios, runScenarios } from './scenario-server.mjs';
 import { previewSmart, prepareSmart } from './smart-server.mjs';
 import { startFixture } from './fixture.mjs';
 
@@ -89,7 +89,9 @@ export function renderEvidence(result, number, completedAt, demo = false) {
     ['passed', ['通过', '#006c57']], ['failed', ['断言失败', '#b02b28']],
     ['error', ['请求错误', '#a32c47']], ['blocked', ['已拦截', '#8c510c']]
   ]);
-  const [status, accent] = palette.get(result.status) ?? ['未知', '#4c5971'];
+  let [status, accent] = palette.get(result.status) ?? ['未知', '#4c5971'];
+  const businessOnly=result.assertionScope==='business-only';
+  if (businessOnly && result.status==='passed') status='业务通过';
   const method = ['GET','HEAD','POST','PUT','PATCH','DELETE'].includes(result.method) ? result.method : '—';
   const http = code => Number.isInteger(code) && code >= 100 && code < 600 ? String(code) : '—';
   const integer = n => Number.isSafeInteger(n) && n >= 0 ? String(n) : '—';
@@ -112,7 +114,7 @@ export function renderEvidence(result, number, completedAt, demo = false) {
     text(68,168,'用例 #'+integer(number)+'   ·   '+method,46,ink,700),
     text(800,168,status,42,accent,700),
     text(68,226,'完成时间   '+timestamp,24,muted),
-    text(68,291,'HTTP 状态码   '+http(result.httpStatus),30,ink,600),
+    text(68,291,(businessOnly?'HTTP 仅记录   ':'HTTP 状态码   ')+http(result.httpStatus),30,ink,600),
     text(561,291,'耗时   '+integer(result.durationMs)+' ms',30,ink,600),
     '<path d="M68 326H1012" stroke="#dce4e9" stroke-width="2"/>',
     text(68,375,'断言通过   '+checks.filter(c=>c.passed).length+' / '+checks.length,26,ink,600),
@@ -147,7 +149,7 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
   const store = projectStore(projectDir);
   requireInput(Number.isInteger(port) && port >= 0 && port <= 65535, '端口无效。');
   const allowed = [...new Set(targets.map(normalizeTarget))];
-  const [page, sample] = await Promise.all(['index.html', 'sample.md'].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
+  const [guided, page, sample] = await Promise.all(['guided.html', 'index.html', 'sample.md'].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
   const fixture = await startFixture();
   const secret = randomBytes(24).toString('hex');
   let active, closing = false;
@@ -175,21 +177,24 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
           (req.headers.origin!==undefined && req.headers.origin!==origin) ||
           (!dashboard && ![undefined,'none','same-origin'].includes(req.headers['sec-fetch-site'])))
         return json(403, {error:'仅限本机同源访问。'});
-      if (req.method === 'GET' && req.url === '/') {
+      if (req.method === 'GET' && (req.url === '/' || req.url === '/advanced')) {
         res.writeHead(200, {'Content-Type':'text/html; charset=utf-8'});
-        return res.end(page.replaceAll('APP_NONCE', nonce));
+        return res.end((req.url==='/' ? guided : page).replaceAll('APP_NONCE', nonce));
       }
       if (req.method === 'GET' && req.url === '/api/config') {
-        const config={secret, demo:fixture.baseUrl, targets:allowed, sample, maxCases:MAX_CASES, projects:[]};
+        const guidedDemo={...fixture.catalog.config,baseUrl:fixture.baseUrl};
+        const config={secret, guidedDemo, demo:fixture.baseUrl, targets:allowed, sample, maxCases:MAX_CASES, projects:[]};
         try { config.projects=store.list(); }
         catch (e) { if (!(e instanceof InputError)) throw e; config.projectError=e.message; }
         return json(200, config);
       }
-      if (req.method !== 'POST' || !['/api/parse','/api/run','/api/projects','/api/projects/delete','/api/scenarios/parse','/api/scenarios/run','/api/smart/parse','/api/smart/run'].includes(req.url)) return json(404, {error:'地址无效。'});
+      if (req.method !== 'POST' || !['/api/parse','/api/run','/api/projects','/api/projects/delete','/api/scenarios/parse','/api/scenarios/run','/api/smart/parse','/api/smart/run','/api/guided/run'].includes(req.url)) return json(404, {error:'地址无效。'});
       if (req.headers.origin !== origin || req.headers['x-md-session'] !== secret ||
           req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return json(403, {error:'会话无效，请刷新页面。'});
       const data = await readInput(req);
       if (closing || res.destroyed) return;
+      const guidedRun=Object.hasOwn(data,'guidedPreset');
+      requireInput(!guidedRun || req.url==='/api/scenarios/run','合成练习只允许使用本机状态检查。');
       if (req.url==='/api/projects' || req.url==='/api/projects/delete') {
         if (active) return json(409,{error:'请先结束当前测试再管理项目。'});
         const projects=req.url==='/api/projects' ? store.add(data,origin,fixture.baseUrl) : store.remove(data);
@@ -197,7 +202,8 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
       }
       if (req.url==='/api/smart/parse') return json(200,previewSmart(data,secret));
       if (req.url==='/api/scenarios/parse') return json(200,previewScenarios(data,secret));
-      const scenarioRun=req.url==='/api/scenarios/run';
+      const guidedLogin=req.url==='/api/guided/run';
+      const scenarioRun=guidedLogin || req.url==='/api/scenarios/run';
       const smartRun=req.url==='/api/smart/run';
       const plan = scenarioRun || smartRun ? null : parseInput(data);
       const batch = plan?.format==='spec-batch';
@@ -226,8 +232,12 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
       let observation, selectedScenarios, selection, selected;
       if (smartRun) {
         observation=prepareSmart(data,secret,project);
+      } else if (guidedLogin) {
+        selectedScenarios=prepareGuided(data,secret,project);
       } else if (scenarioRun) {
-        selectedScenarios=prepareScenarios(data,secret,project);
+        const payload=guidedRun ? fixture.catalog.prepare(data,fixture.baseUrl) : data;
+        requireInput(payload,'合成练习仅接受原始样例、内置身份与固定的本机环境。');
+        selectedScenarios=prepareScenarios(payload,secret,project);
       } else {
         selected=batch ? selectBatch(plan,data) : null;
         selection=batch ? plan.cases.map((_,i)=>i) : data.selection;

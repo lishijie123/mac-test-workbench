@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>接口测试工作台 · 状态自动化</title>
+<style nonce="APP_NONCE">
+:root{--ink:#202137;--muted:#63677d;--line:#e0e2ec;--main:#5946d8;--tint:#f0efff;--green:#087459;--amber:#955006;--red:#b63051}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7fb;color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+h1,h2,h3,p,pre{margin:0}
+h1{font-size:31px;letter-spacing:-.9px;line-height:1.35}
+h2{font-size:19px}h3{font-size:16px}p,small,.muted{color:var(--muted)}
+p{font-size:14px}small,.small{font-size:13px}
+button,select,textarea{font:inherit;color:inherit}
+button,select{cursor:pointer;padding:9px 15px;border:1px solid var(--line);border-radius:10px;background:white;font-size:14px;font-weight:550;line-height:22px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button:hover:not(:disabled),select:hover{border-color:#9285ee;color:#4636b7}
+button:disabled{cursor:not-allowed;opacity:.53}
+button.primary{background:var(--main);color:white;border-color:transparent;box-shadow:0 3px 7px #3d36851c}
+button.primary:hover:not(:disabled){background:#4532be;color:white}
+button.quiet{background:transparent;border:0;padding:7px 3px;color:var(--main)}
+button.thin{font-size:13px;padding:5px 11px}
+button:focus-visible,summary:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #977dfa;outline-offset:3px}
+input[type=checkbox]{margin:0;accent-color:var(--main);width:17px;height:17px;flex-shrink:0;cursor:pointer}
+select,textarea{width:100%;font-weight:400}
+textarea{resize:vertical;border:1px solid var(--line);border-radius:12px;padding:14px;font-size:14px}
+svg{display:block;flex-shrink:0}
+code,pre{font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;padding:14px;background:#f5f6fa;border-radius:10px}
+[hidden]{display:none!important}
+.wrap{max-width:1176px;margin:auto;padding:0 32px}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.space{justify-content:space-between}.tight{gap:7px}.stack{display:grid;gap:14px;min-width:0}.mt{margin-top:15px}
+header{background:#fff;border-bottom:1px solid var(--line)}
+header>.wrap{min-height:70px}
+.brand{font-size:18px;font-weight:750;letter-spacing:-.35px}
+.mark{height:35px;width:35px;display:grid;place-items:center;color:#fff;background:var(--main);border-radius:10px;box-shadow:inset 1px 1px 1px #ffffff40}
+.tag{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;font-weight:600;line-height:21px;border-radius:7px;padding:2px 8px;color:var(--main);background:var(--tint)}
+.tag.ok{color:var(--green);background:#e2f7ef}.tag.warn{color:var(--amber);background:#fff2d7}.tag.fail{color:var(--red);background:#ffedf2}.tag.off{color:var(--muted);background:#ebedf3}
+.nav{margin:22px 0 24px}
+.nav button{font-size:15px;color:var(--muted);padding:9px 1px 10px;background:none;border:0;border-bottom:3px solid transparent;border-radius:0}
+.nav button[aria-current]{color:var(--main);border-bottom-color:var(--main)}
+.nav .tabs{gap:26px}
+.notice{font-size:13px;color:#5c5079}
+.card{background:white;border:1px solid var(--line);border-radius:17px;box-shadow:0 3px 6px #25294203;min-width:0;padding:22px}
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);align-items:center;gap:22px;padding:45px 48px;background:linear-gradient(112deg,#fff 29%,#eeebff 100%);border-color:#dedcf2}
+.hero h1{font-size:clamp(29px,3vw,42px);margin:14px 0 12px}
+.hero p{max-width:445px;font-size:16px}
+.hero .row{margin:26px 0 10px}
+.hero button:not(.quiet){padding:12px 19px;font-size:15px}
+.art{width:100%;max-width:405px;margin:auto}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:22px 0}
+.flow span{background:var(--tint);color:var(--main);height:38px;width:38px;border-radius:11px;display:grid;place-items:center;margin-bottom:14px}
+.flow p{margin-top:6px}
+footer{padding:22px 0 30px;color:var(--muted);font-size:13px;border-top:1px solid var(--line);margin-top:30px}
+.title{margin:3px 0 21px;gap:18px}
+.title p{margin-top:5px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:20px;align-items:start}
+aside{position:sticky;top:14px}
+aside label{display:grid;gap:6px;font-size:14px;font-weight:600}
+aside p,aside small{font-size:13px}
+.check{display:flex;align-items:center;gap:9px;cursor:pointer}
+.divider{border-top:1px solid var(--line);padding-top:15px}
+.case{display:grid;gap:12px}.case .check{font-weight:650}
+.case.unselected{background:#fcfcfd}
+.case code{font-size:14px}.path{color:#494d67}
+summary{cursor:pointer;font-size:14px;color:var(--main);font-weight:550}
+details[open]>summary{margin-bottom:12px}
+.fields{border:1px solid var(--line);border-radius:11px;padding:3px 13px}
+.field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;font-size:13px}
+.field+.field{border-top:1px solid #f0f0f5}
+.field .check{font-weight:450}
+.tip{border-radius:10px;background:#f4f3ff;color:#564b84;padding:10px 12px;font-size:13px}
+.tip.warn{color:#825016;background:#fff5e3}
+.tip.err{color:var(--red);background:#fff0f3}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:22px}
+.stats .card{padding:15px 20px}
+.stats b{font-size:26px;display:block}
+.ok{color:var(--green)}.warn{color:var(--amber)}.fail{color:var(--red)}
+dialog{padding:0;color:inherit;border:0;box-shadow:0 15px 70px #27234a27}
+dialog::backdrop{background:#201b3f55}
+dialog.drawer{margin:0 0 0 auto;width:min(420px,100%);height:100%;max-height:100%;max-width:100%;padding:24px}
+dialog.modal{width:min(495px,94%);border-radius:18px;padding:24px}
+dialog h2{font-size:20px}
+@media(max-width:940px){
+ .wrap{padding:0 20px}.hero{padding:30px;grid-template-columns:minmax(0,1.3fr) minmax(230px,.7fr)}
+ .grid{grid-template-columns:minmax(0,1fr) 292px;gap:14px}.card:not(.hero){padding:17px}
+}
+@media(max-width:760px){
+ body{font-size:14px}.wrap{padding:0 15px}h1{font-size:25px}
+ header>.wrap{min-height:60px;gap:6px}.brand{font-size:16px;gap:7px}.mark{width:31px;height:31px}
+ header button{font-size:13px;padding:6px 10px}header .row{gap:6px}
+ .nav{gap:10px;margin:13px 0 18px}.nav .tabs{gap:20px}.nav button{font-size:14px;padding-bottom:6px}
+ .notice{width:100%;font-size:12px}.hero{grid-template-columns:1fr;padding:22px;gap:12px}
+ .hero h1{font-size:27px;margin:10px 0}.hero p{font-size:14px}
+ .hero button:not(.quiet){font-size:14px;padding:10px 13px}.hero .row{gap:8px;margin:18px 0 9px}
+ .art{max-width:230px}.flow,.grid{grid-template-columns:1fr}
+ .flow{gap:10px;margin-top:14px}.flow .card{display:grid;grid-template-columns:40px 1fr;column-gap:12px}.flow span{grid-row:1/3;margin:0}.flow p{margin-top:3px;font-size:13px}
+ .stats{grid-template-columns:repeat(2,1fr);gap:9px}.stats .card{display:flex;align-items:center;justify-content:space-between;padding:11px 14px}.stats b{font-size:21px}.stats .card:last-child{grid-column:1/-1}
+ aside{position:static}.title{margin-bottom:16px;gap:12px}.title p{font-size:13px}
+ .case .check{font-size:14px}.field .check,.field code{font-size:12px}.case .path code{font-size:13px}
+ .small,small{font-size:12px}.card{border-radius:14px}footer{margin-top:16px}footer button{font-size:13px}
+}
+@media(max-width:370px){.brand{font-size:15px}header button{padding:5px 7px}.hero{padding:16px}.hero h1{font-size:24px}.hero button:not(.quiet){padding:9px}.hero .row{gap:5px}.art{max-width:190px}}
+.modes{background:#f6f6fa;padding:4px;border-radius:12px;gap:1px}
+.modes button{border:0;color:var(--muted);padding:6px 14px;background:transparent}
+.modes [aria-pressed=true]{color:var(--main);background:#fff;box-shadow:0 1px 4px #1b15511a}
+#stateList .case{gap:6px;padding:14px 17px}
+#stateList h3{font-size:15px}
+.people label{padding:9px 11px;border:1px solid var(--line);border-radius:10px;font-size:14px}
+.people label:has(input:checked){background:#f6f5ff;border-color:#d7d3ff}
+.people label small{font-weight:400;margin-left:auto}
+.people{gap:7px}.stateSetup{gap:12px}
+#stateList{gap:9px}
+.stateGrid{grid-template-columns:minmax(0,1fr) minmax(330px,.74fr)}
+.stateGrid aside{position:static}
+.stateSetup .check{align-items:baseline}
+.stateSetup input{align-self:center}
+.stateHistory>summary{font-size:13px}
+.stateHistory p{font-size:13px;padding:5px 0}
+.stateStats{margin-bottom:15px}
+.stateStats b{font-size:23px}
+.source{max-height:43vh;overflow:auto;font-size:12px}
+.stateNumber{color:#6f63c4;font-size:12px;font-family:monospace}
+@media (max-width:760px){
+ header>.wrap{padding-top:12px;padding-bottom:12px}
+ .stateGrid{grid-template-columns:minmax(0,1fr)}
+ #stateList .case{padding:12px 14px}
+ #stateList .tag{white-space:normal}
+ .stateSetup{gap:10px}
+ .modes button{padding:5px 9px}
+ .stateGrid .stateSetup{grid-row:1}
+ .stateStats .card:last-child{grid-column:1/-1}
+}
+@media(max-width:460px){
+ .switches{width:100%;justify-content:space-between}
+ .switches>.modes{gap:0}
+ .switches>.modes button{padding:5px 15px}
+ .stateStats .card{padding:11px}
+}
+
+.stateStats{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:760px){.stateStats{grid-template-columns:repeat(2,minmax(0,1fr))}.stateStats .card:last-child{grid-column:auto}}
+
+#error{margin-bottom:16px}
+input:not([type=checkbox]){font:inherit;width:100%;max-width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);padding:10px 12px}
+input:focus-visible{outline:3px solid #977dfa;outline-offset:2px}
+.modal,.drawer,.card,.stack>*{overflow-wrap:anywhere;min-width:0}
+dialog .stack{grid-template-columns:minmax(0,1fr)}
+dialog.modal{max-height:90vh}
+dialog .fieldInput{display:grid;gap:5px;font-size:14px;font-weight:600}
+dialog .fieldInput small{font-weight:400}
+dialog .check{align-items:flex-start}
+dialog .check input{margin-top:4px}
+.target{background:#f5f6fa;border-radius:10px;padding:10px;font-size:13px}
+.tag{max-width:100%;white-space:normal}
+#stateList{grid-template-columns:minmax(0,1fr)}
+#stateList+aside{grid-template-columns:minmax(0,1fr)}
+#stateList h3{overflow-wrap:anywhere}
+.stateSetup summary{font-size:13px}
+.stateSetup p{font-size:13px}
+.stateSetup .primary{padding:11px 12px}
+.stateSetup .check{font-weight:500}
+.title h1{overflow-wrap:anywhere}
+#view[aria-busy=true]{opacity:.65}
+#panel .target code{white-space:pre-wrap;overflow-wrap:anywhere}
+#panel .small{line-height:1.7}
+.focus{background:#faf9ff;border-color:#c3bcfc}
+@media(max-width:760px){.stateGrid .stateSetup{grid-row:auto}.stateGrid{display:flex;flex-direction:column}.stateGrid>*{width:100%}.stateGrid .stateSetup{order:-1}.title h1{font-size:23px}.stateStats .card{padding:10px}.tag{font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="wrap row space">
+<div class="brand row"><span class="mark"><svg width="25" height="25" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><path d="M8 4H5v18h3m10-18h3v18h-3M8 13l3.6 3.5L18 10"/></svg></span>接口测试工作台</div>
+<div class="row switches"><div class="row modes"><button data-do="home" id="goStates" aria-pressed="true">状态自动化</button><button data-do="advanced" id="goFields">高级测试</button></div><button data-do="help">使用帮助</button></div>
+</div></header>
+<main class="wrap">
+<nav class="nav row space" aria-label="工作流程">
+<div class="row tabs"><button id="planTab" data-do="plan">01　测试计划</button><button id="reportTab" data-do="report" disabled>02　测试报告</button></div>
+<span class="notice row tight"><svg width="15" height="16" viewBox="0 0 16 17" fill="none" stroke="#7362c4" stroke-width="1.5"><path d="M8 1 2 3v5c0 4 6 8 6 8s6-4 6-8V3Z"/><path d="m5 8 2 2 4-4"/></svg>本机解析文档 · 确认后才发送请求</span>
+</nav>
+<input id="file" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden>
+<div id="error" role="alert" class="tip err" hidden></div>
+<div id="view" aria-busy="true"><p>正在连接本机服务…</p></div>
+<footer class="row space"><span>仅在本机处理文档，不上传到云端。</span><button class="quiet" data-do="advanced">字段检查、批量或标准用例 →</button></footer>
+</main>
+
+<dialog id="panel" aria-labelledby="panelTitle"></dialog>
+
+<template id="welcome">
+<section class="card hero">
+<div><span class="tag">状态自动化　/　内置示例</span>
+<h1>一份文档，六个状态检查</h1>
+<p>从接口说明里找出需要验证的状态，自动配对测试身份。试试少一个身份会漏测什么。</p>
+<div class="row">
+<button class="primary" data-do="states">导入内置示例　→</button>
+<button data-do="upload" id="upload">选择自己的 .md 文件</button>
+</div>
+<small>示例只请求本机练习服务。也可导入自己的 GET 接口说明。</small>
+</div>
+<svg class="art" viewBox="0 0 400 280" aria-hidden="true" fill="none">
+<defs><linearGradient id="fileBg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8a7afd"/><stop offset="1" stop-color="#4734c0"/></linearGradient><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.4" fill="#cecaef"/></pattern></defs>
+<rect x="26" y="25" width="355" height="228" rx="80" fill="url(#dots)"/>
+<ellipse cx="207" cy="150" rx="154" ry="104" transform="rotate(-18 207 150)" fill="#e6e2ff"/>
+<g transform="rotate(-10 160 140)">
+<rect x="68" y="51" width="152" height="193" rx="19" fill="#b4aaf4"/>
+<rect x="68" y="43" width="152" height="193" rx="19" fill="url(#fileBg)"/>
+<path d="M95 78h71m-71 52h94m-94 18h61m-61 18h84" stroke="#c9c2ff" stroke-width="7" stroke-linecap="round"/>
+<text x="92" y="112" font-size="26" font-weight="bold" fill="white" font-family="monospace">.md</text>
+<path d="M95 196h56" stroke="#cdc7ff" stroke-width="7" stroke-linecap="round"/>
+</g>
+<g transform="rotate(7 272 148)">
+<rect x="179" y="85" width="178" height="146" rx="18" fill="#d0caee"/>
+<rect x="179" y="78" width="178" height="146" rx="18" fill="white" stroke="#d8d4f0"/>
+<path d="M203 105h80" stroke="#40386c" stroke-width="9" stroke-linecap="round"/>
+<path d="M232 137h93m-93 28h66m-66 28h82" stroke="#d9daef" stroke-width="7" stroke-linecap="round"/>
+<g fill="#e7f9ec"><circle cx="208" cy="137" r="11"/><circle cx="208" cy="165" r="11"/></g>
+<path d="m203 137 4 4 6-8m-10 32 4 4 6-8" stroke="#00936e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="208" cy="193" r="11" fill="#ffeacb"/><path d="M208 188v5m0 4v1" stroke="#c97921" stroke-width="3" stroke-linecap="round"/>
+</g>
+<path d="M309 18q5 19 23 22-18 4-23 22-5-18-23-22 18-3 23-22" fill="#ffbf62"/>
+<path d="M32 124q3 11 14 14-11 3-14 14-3-11-14-14 11-3 14-14" fill="#907eee"/>
+<circle cx="246" cy="44" r="6" fill="#967eeb"/>
+</svg>
+</section>
+<section class="flow">
+<article class="card"><span>01</span><h3>从原文找到状态</h3><p>5 项有明确定义，1 项只来自示例，需先确认。</p></article>
+<article class="card"><span>02</span><h3>按已知条件配对</h3><p>选择合成身份 A、B、C，同一身份的检查合并请求。</p></article>
+<article class="card"><span>03</span><h3>只复测出错项</h3><p>试试让示例返回错误的收藏状态，再单独复测。</p></article>
+</section>
+</template>
+<script nonce="APP_NONCE">
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+const val=x=>esc(JSON.stringify(x));
+const tag=(label,style='')=>'<span class="tag '+style+'">'+esc(label)+'</span>';
+const tip=(msg,style='')=>'<p class="tip '+style+'">'+esc(msg)+'</p>';
+const field=(label,id,placeholder='',type='text')=>`<label class="fieldInput">${esc(label)}<input type="${type}" autocomplete="off" spellcheck="false" id="${id}" placeholder="${esc(placeholder)}"></label>`;
+const privateRisk='仅限已获授权的公司内网。HTTP 明文传输参数和登录凭据，务必使用短期测试凭据，勿用生产环境。';
+const anon={id:'anonymous',alias:'匿名',anonymous:true,tags:[]};
+const samples={normal:'正常响应',wrong:'C 收藏状态错误',expired:'C 登录失效'};
+let config,work,pending,busy=false,screen='plan',version=0;
+const sample=()=>config.guidedDemo;
+const smart=()=>work.plan.smart;
+const cases=()=>work.plan.scenarios;
+const find=id=>cases().find(s=>s.id===id);
+const guard=()=>cases().find(s=>s.role==='success');
+const target=()=>work.project;
+const loginAllowed=()=>!!target()&&['header','bearer'].includes(target().auth);
+const onlyObserve=()=>!work.demo&&smart()?.mode==='observe';
+const source=()=>work.documents[0];
+const one=()=>work.plan.specs[0];
+const blocked=()=>!work.demo&&smart().mode==='unavailable';
+const current=()=>work.rounds.at(-1);
+const awaitingInput=()=>!work.demo&&!blocked()&&!work.value.trim();
+const needsActor=()=>onlyObserve()&&smart().requiresLogin;
+const actualTarget=()=>target().baseUrl+one().path+'?'+one().query[0]+'='+encodeURIComponent(work.value);
+const authed=()=>work.actors.filter(a=>work.enabled.has(a.id));
+function clear(){
+  version++;work=undefined;closePanel();$('file').value='';
+}
+function closePanel(){
+  pending=undefined;
+  if($('panel').open)$('panel').close();
+  $('panel').replaceChildren();
+}
+function panel(title,html,drawer=false){
+  closePanel();
+  const d=$('panel');d.className=drawer?'drawer':'modal';
+  d.innerHTML=`<div class="stack"><div class="row space"><h2 id="panelTitle">${title}</h2><button class="thin" data-do="close">取消</button></div>${html}<p id="panelError" class="fail small" role="alert" hidden></p></div>`;
+  d.showModal();
+}
+$('panel').oncancel=e=>{e.preventDefault();if(!busy)closePanel()};
+function error(msg=''){
+  const el=$('panelError')||$('error');
+  el.hidden=!msg;el.textContent=msg;
+  if(msg)el.scrollIntoView({block:'nearest'});
+}
+async function call(path,data){
+  const res=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-MD-Session':config.secret},body:JSON.stringify(data)});
+  if(!res.ok)throw Error((await res.json()).error||'本机服务未能完成操作。');
+  return res;
+}
+async function locked(fn){
+  if(busy)return;
+  busy=true;error();
+  $('view').setAttribute('aria-busy','true');
+  const enabled=[...document.querySelectorAll('button:enabled,input:enabled,select:enabled')];
+  enabled.forEach(e=>e.disabled=true);
+  try{await fn()}catch(e){error(e.message||'操作未完成，请重试。')}
+  finally{
+    busy=false;$('view').setAttribute('aria-busy','false');
+    enabled.forEach(e=>{if(e.isConnected)e.disabled=false});
+    $('reportTab').disabled=!work?.rounds.length;
+  }
+}
+function show(next='plan',top=true){
+  const old=document.activeElement?.id;
+  screen=next==='report'&&work?.rounds.length?'report':'plan';
+  $('planTab').toggleAttribute('aria-current',screen==='plan');
+  $('reportTab').toggleAttribute('aria-current',screen==='report');
+  $('reportTab').disabled=!work?.rounds.length;
+  $('view').innerHTML=!work?$('welcome').innerHTML:screen==='report'?report():plan();
+  if(top)window.scrollTo(0,0);
+  else if(old)$(old)?.focus({preventScroll:true});
+}
+async function importDoc(file){
+  clear();show();
+  const rev=version,demo=!file;
+  let docs;
+  if(demo)docs=sample().documents;
+  else{
+    if(file.size>524288)throw Error('请选择 512 KiB 以内的单份接口说明。');
+    let markdown;
+    try{markdown=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())}catch{throw Error('请将文档保存为 UTF-8 后再试。')}
+    if(/用例名称|操作步骤/.test(markdown)&&!/^\s*\|?\s*地址\s*\|/m.test(markdown))throw Error('未找到接口说明。功能测试步骤不需要修改；接口用例可打开高级测试。');
+    docs=[{name:file.name,markdown}];
+  }
+  const plan=await (await call(demo?'scenarios/parse':'smart/parse',{documents:docs})).json();
+  if(version!==rev)return;
+  if(plan.issues.length||plan.specs.length!==1||!plan.planId)throw Error('请导入单份 GET 接口说明。多接口或标准用例请打开「高级测试」。'+(plan.issues[0]?.message||''));
+  if(demo&&sample().baseUrl!==config.demo)throw Error('本机练习服务地址不一致。');
+  const actors=demo?sample().identities:[];
+  work={documents:docs,plan,demo,project:demo?{baseUrl:config.demo,name:'本机练习服务',auth:sample().auth}:null,
+    enabled:new Set(actors.map(a=>a.id)),actors,rounds:[],preset:'normal',
+    value:demo?sample().query[0]:plan.smart.query[0]?.value||'',http:demo?sample().status:null,
+    successOK:demo};
+  if(!demo&&config.projects.length===1&&(!needsActor()||config.projects[0].auth!=='none'))work.project=config.projects[0];
+  show();
+}
+function titleOf(s){
+  if(s.role==='anonymous')return '未登录';
+  if(s.role==='success')return '登录成功';
+  const f=one().fields.find(f=>f.line===s.fieldLine);
+  const topic=(f?.description||'').split(/\d/,1)[0].replace(/[\s:：,，(（]+$/,'');
+  const label=s.name.split(' · ').at(-1);
+  return topic&&topic.length<=14?topic+' · '+label:s.name;
+}
+function caption(s){
+  const origin=s.origin==='example'?(work.successOK?'示例已确认':'示例待确认'):'文档明确';
+  return `<div class="row tight"><span class="stateNumber">#${String(cases().indexOf(s)+1).padStart(2,'0')}</span><h3>${esc(titleOf(s))}</h3><small>${origin} · 第 ${s.line} 行</small></div>`;
+}
+const expectation=s=>`<code>${esc(s.field.path)} = ${val(s.field.expected)}</code>`;
+function pair(s){
+  const actor=s.role==='anonymous'?anon:authed().find(a=>s.requiredTags.every(t=>a.tags.includes(t)));
+  const reason=blocked()?'请先核对文档':!work.demo&&onlyObserve()?'仅观察，不作断言':!target()?'待选项目':awaitingInput()?'缺测试参数':
+    s.login&&!loginAllowed()?'需要登录项目':!actor?(s.role==='enum'?'缺已知状态的账号':'需要测试账号'):
+    s.role==='enum'&&guard()?.origin==='example'&&!work.successOK?'发送前核对成功示例':'';
+  return {s,actor,reason};
+}
+function card({s,actor,reason}){
+  return `<article class="case card" data-case="${s.id}"><div class="row space tight">${caption(s)}${tag(reason||'已就绪',reason?'warn':'')}</div>
+  <div class="row space tight">${expectation(s)}<small>${actor?(actor.anonymous?'匿名 · 无凭据':'配对身份 '+esc(actor.alias)):'未配对'}</small></div></article>`;
+}
+function manual(){
+  const manual=work.plan.manual||[];
+  return manual.length?`<details class="card"><summary>需人工核对 ${manual.length} 项，不计通过</summary>${manual.map(m=>'<p>第 '+m.line+' 行 · '+esc(m.message)+'</p>').join('')}</details>`:'';
+}
+function projectLine(){
+  if(!target())return '';
+  return `<div class="target"><b>${esc(target().name)}</b><br><code>${esc(target().baseUrl)}</code></div>${target().allowPrivateHttp?tip(privateRisk,'warn'):''}`;
+}
+const infoQuery=()=>`<p><code>GET ${esc(one().path)}</code></p><p>${esc(one().query[0])} = <code>${esc(work.value)}</code> · ${work.demo?'合成数据':work.value===smart().query[0]?.value?'文档示例':'本次测试值'}</p>`;
+function demoNext(rows){
+  const ready=rows.filter(r=>!r.reason),n=ready.length,k=new Set(ready.map(r=>r.actor.id)).size;
+  return `<h2>确认测试条件</h2>${projectLine()}${infoQuery()}
+  <p>练习规则：HTTP 200，匿名业务码 "401"，登录成功为 "1"。仅使用合成身份。</p>
+  <b id="readyCount">就绪 ${n}/${rows.length} · ${k} 次真实 GET</b>
+  <button class="primary" id="stateRun" data-do="run">${n===rows.length?'开始测试 · '+n+' 项':'仅测就绪 '+n+' 项，另 '+(rows.length-n)+' 项未测'} →</button>
+  <div class="stack people divider"><h3>可用的合成身份</h3>${work.actors.map(a=>`<label class="check"><input type="checkbox" id="actor${a.id}" data-actor="${a.id}" ${work.enabled.has(a.id)?'checked':''}>身份 ${esc(a.alias)}<small>${a.tags.map(t=>esc(cases().find(s=>s.requiredTags.includes(t))?.name.split(' · ').at(-1)||t)).join(' · ')}</small></label>`).join('')}</div>
+  <label>本机服务响应<select id="statePreset">${Object.entries(samples).map(([k,v])=>`<option value="${k}" ${work.preset===k?'selected':''}>${v}</option>`).join('')}</select></label>
+
+  ${work.preset!=='normal'&&!work.enabled.has('C')?tip('未选择 C，此响应设置不会生效。','warn'):''}<small>请求只发至本机，不连接外部业务。</small>`;
+}
+
+
+function plan(){
+  const all=cases(),n=all.length,num=all.filter(s=>s.origin==='example').length;
+  const rows=all.map(pair);
+  return `<div class="title row space"><div><h1>${esc(one().name)}</h1>
+  <p>${esc(source().name)} · ${work.demo?'本机合成练习':'我的接口'} · ${n-num} 项文档明确，${num} 项来自示例</p></div>
+  <div class="row tight"><button data-do="preview">核对原文行号</button><button data-do="home">更换文档</button></div></div>
+  <div class="grid stateGrid"><section class="stack" id="stateList"><div class="row space tight"><h2>自动生成 ${n} 个检查点</h2>
+  <small>同一身份合并请求</small></div>
+  ${rows.map(card).join('')||tip('没有可自动判定的业务状态。观察返回不计通过。')}
+  ${manual()}
+  <p class="small">只检查列出的业务状态，不穷举组合。按顺序配对首个满足条件的身份，未运行不算通过。</p></section>
+  <aside class="card stack stateSetup">${work.demo?demoNext(rows):realNext()}</aside></div>`;
+}
+function realNext(){
+  if(blocked())return '<h2>需先核对接口说明</h2>'+tip(smart().reason,'warn')+'<button id="advanced" data-do="advanced">打开高级测试</button>';
+  if(!target()||needsActor()&&!loginAllowed()){
+    return `<h2>下一步 · 选择测试项目</h2><p>不会使用文档里的地址。${needsActor()?'本接口需要已配置登录方式的项目。':''}只需登记一次，选择项目不会请求接口。</p>
+    <button id="project" class="primary" data-do="project">选择或新建测试项目 →</button>`;
+  }
+  const change='<button class="quiet" data-do="project">更换测试项目</button>'+(work.actors.length?'<button class="quiet" data-do="clearActors">清空账号和报告</button>':'');
+  if(awaitingInput())return '<h2>补一个测试参数</h2>'+projectLine()+tip(smart().reason)+'<button class="primary" data-do="query">填写测试值</button>'+change;
+  const mode=task(),auth=authed().length;
+  if(mode==='identity')return `<h2>下一步 · 准备测试账号</h2>${projectLine()}<p>请向接口负责人索取短期测试凭据。不要使用生产账号或密码。</p>
+  <button class="primary" data-do="account">添加测试账号</button>${change}`;
+  const group=mode==='group',ready=group?groupRows():[];
+  const n=group?ready.length:1,k=group?new Set(ready.map(x=>x.actor.id)).size:1;
+  const action=onlyObserve()?'观察一次返回':group?'验证已配对状态 · '+n+' 项':mode==='login'?'验证登录结果 · 1 项':'先测未登录 · 1 项';
+  const message=onlyObserve()?'只记录网络响应，不作业务判定。':group?'只验证已确认前置状态的账号，未配对项不执行。':mode==='login'?'先看当前账号能否登录。请在发送前核对成功条件。':'匿名访问，不带登录凭据。其余状态可在报告中继续测试。';
+  return `<h2>下一步</h2>${projectLine()}${infoQuery()}<p>${message}</p>
+  ${smart().notes.map(n=>tip(n)).join('')}<b>${k} 次只读 GET</b>
+  <button id="stateRun" class="primary" data-do="run">${action} →</button>
+  ${auth||!onlyObserve()&&smart().loginId?`<button data-do="account">${auth?'添加有已知状态的测试账号':'我有测试账号'}</button>`:''}
+  <div class="row space">${change}<button class="quiet" data-do="query">修改测试参数</button></div>`;
+}
+function openProject(forLogin=false){
+  const loginOnly=needsActor()||forLogin;
+  const saved=config.projects.map((p,i)=>`<button data-do="use" data-index="${i}" ${loginOnly&&p.auth==='none'?'disabled':''}>${esc(p.name)} · ${esc(p.baseUrl)} · ${p.auth==='none'?'匿名':esc(p.header||'Bearer')}</button>`).join('');
+  let n=1;while(config.projects.some(p=>p.name==='测试项目 '+n))n++;
+  panel('选择测试项目',`${saved}${config.projectError?tip(config.projectError,'err'):''}
+  <h3>新建测试项目</h3><p>只登记获授权的测试环境，地址和登录方式保存在本机。切换项目会清空凭据和报告。</p>
+  ${field('测试地址','projectUrl','https://qa.example.com') }${field('项目名','projectName')}
+  <label class="fieldInput">登录方式<select id="projectAuth"><option value="none">先测匿名，不带登录</option><option value="bearer">Bearer 短期测试令牌</option><option value="header">指定登录头</option></select></label>
+  <div id="headField" hidden>${field('登录头名称','projectHeader','例如 X-Token')}</div>
+  <p>不确定登录方式？先测匿名，稍后向接口负责人确认。</p>
+  <div id="risk" class="stack" hidden>${tip(privateRisk,'warn')}<label class="check"><input type="checkbox" id="allowPrivateHttp">我确认是已获授权的内网，并了解 HTTP 明文风险。</label></div>
+  <button class="primary" id="saveProject" data-do="saveProject">我有权测试此地址，确认登记</button>`,true);
+  $('projectName').value='测试项目 '+n;
+  $('projectAuth').dataset.requireLogin=loginOnly?'yes':'no';
+  if(loginOnly)$('projectAuth').options[0].text='请选择登录方式';
+  $('projectAuth').onchange=()=>{$('headField').hidden=$('projectAuth').value!=='header';$('projectHeader').value=''};
+  $('projectUrl').oninput=()=>{
+    $('allowPrivateHttp').checked=false;
+    const raw=projectUrl();
+    $('risk').hidden=!/^http:\/\/(?:10\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.)/.test(raw);
+  };
+  if(forLogin&&target()&&!loginAllowed()){
+    $('projectUrl').value=target().baseUrl;$('projectUrl').oninput();
+  }
+}
+const projectUrl=()=>$('projectUrl').value.trim().replace(/\/$/,'');
+function selectProject(p){
+  if(!p||needsActor()&&p.auth==='none')throw Error('此文档要求登录，请选择已登记登录方式的项目。');
+  work.project=p;work.enabled.clear();work.actors=[];work.rounds=[];
+  work.value=smart().query[0]?.value||'';work.successOK=false;
+  closePanel();show();
+}
+async function saveProject(){
+  const baseUrl=projectUrl(),name=$('projectName').value.trim(),auth=$('projectAuth').value;
+  if($('projectAuth').dataset.requireLogin==='yes'&&auth==='none')throw Error('请先向接口负责人确认登录方式。');
+  const data={baseUrl,name,auth,authorized:true,confirmedOrigin:baseUrl};
+  if(auth==='header')data.header=$('projectHeader').value.trim();
+  if(!$('risk').hidden){
+    if(!$('allowPrivateHttp').checked)throw Error('请确认内网地址与明文传输风险。');
+    data.allowPrivateHttp=true;
+  }
+  const {projects}=await (await call('projects',data)).json();
+  config.projects=projects;selectProject(projects.find(p=>p.name===name&&p.baseUrl===baseUrl));
+}
+function account(){
+  if(!loginAllowed()){
+    panel('需要登录信息',`<p>先向接口负责人确认测试登录方式并索取短期测试凭据。可选择已配置登录的项目，或用新别名登记同一地址和登录方式。</p>
+    <button class="primary" data-do="projectLogin">选择登录项目</button><button data-do="close">暂时跳过</button>`);return;
+  }
+  const groups=new Map();
+  if(!onlyObserve())for(const s of cases().filter(s=>s.role==='enum')){
+    const key=s.field.path;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(s);
+  }
+  panel('添加测试账号',`<p>${esc(target().baseUrl)} · ${esc(target().header||'Bearer')}<br>只在本页内存中使用，换项目或文档即清空。请勿使用密码。</p>
+    ${field('短期测试凭据','credential',target().header?'完整登录头值':'不含 Bearer 前缀','password')}
+    ${groups.size?'<h3>已知账号状态（可选）</h3><p>只选测试前已确认的状态。不确定就留空，先看登录结果。</p>':''}
+    ${[...groups.values()].map(list=>`<select data-tag aria-label="${esc(list[0].field.path)}"><option value="">${esc(list[0].field.path)} · 不确定</option>${list.map(s=>`<option value="${esc(s.requiredTags[0])}">${esc(titleOf(s))}</option>`).join('')}</select>`).join('')}
+    <button id="saveActor" class="primary" data-do="saveActor">加入测试计划</button><button data-do="close">暂时跳过</button>`);
+}
+function saveActor(){
+  const credential=$('credential').value;
+  if(!/^[\x20-\x7e]{1,8192}$/.test(credential)||credential!==credential.trim())throw Error('请使用接口负责人提供的单行短期凭据，首尾无空格。');
+  if(work.actors.some(a=>a.credential===credential))throw Error('该凭据已加入计划，请使用另一测试账号。');
+  const tags=[...$('panel').querySelectorAll('[data-tag]')].map(e=>e.value).filter(Boolean);
+  const index=work.actors.length;
+  if(index&&!tags.length)throw Error('若要更换登录账号，请在计划中先清空账号和报告。补测状态请先选择已知条件。');
+  if(index>=20)throw Error('当前计划最多使用 20 个测试账号。');
+  const id=String.fromCharCode(65+index);
+  work.actors.push({id,alias:id,anonymous:false,tags,credential});work.enabled.add(id);
+  closePanel();show();
+}
+function task(){
+  if(work.demo)return 'group';
+  if(onlyObserve())return needsActor()?!authed().length?'identity':'login':'anonymous';
+  if(!authed().length||!smart().loginId)return 'anonymous';
+  return authed().some(a=>a.tags.length)?'group':'login';
+}
+function groupRows(){
+  return cases().map(pair).filter(r=>r.actor&&(work.demo||r.s.login));
+}
+
+
+function latest(id){
+  for(let i=work.rounds.length-1;i>=0;i--){
+    const r=work.rounds[i].rows.find(r=>r.id===id);
+    if(r)return r;
+  }
+}
+function preview(retryId){
+  if(!target()||blocked()||awaitingInput())return;
+  const previous=retryId&&latest(retryId);
+  if(retryId&&(!previous||previous.status==='passed'))return;
+  const mode=previous?.mode||task(),login=mode==='login',group=mode==='group';
+  if(mode==='identity')return account();
+  const single=group?null:onlyObserve()?null:find(login?smart().loginId:smart().anonymousId);
+  const rows=previous?[{s:find(retryId),actor:previous.actor}]:group?groupRows():[{s:single,actor:login?authed()[0]:anon}];
+  if(!rows.length||rows.some(r=>!r.actor))throw Error('请先补充测试账号。');
+  const identities=[...new Map(rows.map(r=>[r.actor.id,r.actor])).values()],n=identities.length;
+  const auth=identities.some(a=>!a.anonymous),preset=previous?'normal':work.preset;
+  const example=auth&&!work.demo&&!onlyObserve()&&guard()?.origin==='example';
+  const destination=actualTarget();
+  const notice=work.demo?'本机合成练习 · '+samples[preset]+'。练习规则：HTTP 200，登录成功业务码为 "1"。':
+    onlyObserve()?'仅观察 HTTP，不判断业务通过。':!auth&&smart().status?'HTTP 预期 '+smart().status+'（文档明确）。':'只记录 HTTP 状态，不推断 HTTP 预期。';
+  panel(previous?'确认单项复测':'核对测试请求',`${projectLine()}
+    <div class="target"><code>GET ${esc(destination)}</code></div>
+    <p>${esc(one().query[0])}=${esc(work.value)} · ${work.demo?'合成数据':work.value===smart().query[0]?.value?'文档示例':'本次手填值'}</p>
+    <p>${identities.map(a=>a.anonymous?'匿名（不带登录信息）':'身份 '+esc(a.alias)).join('、')}${auth&&!work.demo?' · 仅使用本项目的短期测试凭据':''}</p>
+    ${tip(notice)}
+    ${!work.demo&&smart().notes.length?tip(smart().notes.join(' '),'warn'):''}
+    <div class="stack">${rows.map(({s,actor})=>s?`<div class="row space tight"><b>${esc(titleOf(s))} · ${esc(actor.alias)}</b>${expectation(s)}</div>`:'').join('')}</div>
+    ${example?tip('确认把文档示例 '+guard().field.path+' = '+JSON.stringify(guard().field.expected)+' 作为所有本次登录账号的成功标准。','warn'):''}
+    <p class="small">只测试上述范围，不发送写请求。${previous?'仅复测此项，不代表其余检查点也已重测。':''}</p>
+    <button class="primary" id="send" data-do="send">${example?'按示例验证，':''}确认并发送 ${n} 次只读请求</button>
+    ${example&&!group?'<button id="observe" data-do="observe">不确定，仅观察并发送 1 次只读请求</button>':''}`);
+  pending={version,mode,rows,identities,n,preset,auth,example,retry:!!previous,destination};
+}
+function smartEntry(r,observe){
+  const verified=r.businessVerdict==='matched'||r.businessVerdict==='mismatch';
+  const status=r.httpVerdict==='mismatch'||r.businessVerdict==='mismatch'?'failed':
+    r.businessVerdict==='matched'?'passed':observe&&r.actualHttp!==null?'observed':'blocked';
+  return {id:r.id,status,verified,requestIndex:1,httpStatus:r.actualHttp,message:r.reason,
+    expectedHttp:r.expectedHttp,httpVerdict:r.httpVerdict,actual:r.actual};
+}
+async function execute(observe){
+  const job=pending;
+  if(!job||job.version!==version||!$('panel').open||job.destination!==actualTarget())return;
+  if(observe&&(!job.example||job.mode!=='login'))return;
+  closePanel();$('view').innerHTML='<section class="card" role="status">正在执行已确认的只读请求…</section>';
+  const baseUrl=target().baseUrl,group=job.mode==='group';
+  const data={documents:work.documents,planId:work.plan.planId,baseUrl,authorized:true};
+  if(!work.demo){data.projectId=target().id;data.confirmedOrigin=baseUrl}
+  if(job.auth){
+    data.auth=target().auth;
+    if(data.auth==='header')data.header=target().header;
+  }
+  const explicit=!work.demo&&(!smart().ready||work.value!==smart().query[0]?.value);
+  if(explicit)data.confirmQuery=true;
+  const started=new Date().toLocaleTimeString('zh-CN',{hour12:false});
+  try{
+    let results;
+    if(group){
+      if(work.demo)data.guidedPreset=job.preset;
+      data.identities=job.identities;
+      data.readyOnly=!work.demo||job.rows.length<cases().length;
+      data.scenarios=job.rows.map(({s,actor})=>{
+        const row={id:s.id,identityId:actor.id,status:work.http,query:[work.value],confirmed:true};
+        if(s.origin==='example')row.exampleConfirmed=true;
+        if(s.role==='enum'){row.prerequisiteId=guard().id;row.prerequisiteConfirmed=true}
+        return row;
+      });
+      const response=await call(work.demo?'scenarios/run':'guided/run',data);
+      const frames=(await response.text()).trim().split('\n').map(s=>JSON.parse(s));
+      const summary=frames.at(-1);
+      if(summary?.type!=='summary'||summary.data.requests!==job.n||summary.data.total!==job.rows.length)throw Error('报告不完整，不能作为通过依据。请重新核对。');
+      results=frames.filter(f=>f.type==='result').map(({data:r})=>{
+        const business=r.checks.find(c=>c.kind==='business');
+        return {id:r.id,status:r.status,requestIndex:r.requestIndex,httpStatus:r.httpStatus,message:r.message,
+          httpVerdict:r.httpVerdict,expectedHttp:work.http,verified:!!business,actual:business?.actual};
+      });
+    }else{
+      const {actor,s}=job.rows[0];
+      data.id=s?.id||smart().specId;data.mode=job.mode;data.confirmExample=!observe&&!onlyObserve();
+      if(job.auth)data.credential=actor.credential;
+      if(explicit)data.query=[work.value];
+      const result=await (await call('smart/run',data)).json();
+      if(result.id!==data.id)throw Error('结果与本次计划不一致。');
+      results=[smartEntry(result,observe||onlyObserve())];
+    }
+    if(job.version!==version)return;
+    const number=work.rounds.length+1;
+    if(results.length!==job.rows.length||new Set(results.map(r=>r.id)).size!==results.length)throw Error('检查点结果不完整。');
+    for(const r of results){
+      const row=job.rows.find(x=>(x.s?.id||smart().specId)===r.id);
+      if(!row)throw Error('检查点与计划不一致。');
+      Object.assign(r,{number,mode:job.mode,actor:row.actor,started});
+    }
+    if(job.example)work.successOK=!observe;
+    work.rounds.push({number,started,requests:job.n,rows:results,preset:job.preset});
+    show('report');
+  }catch(e){
+    if(job.version===version){work.rounds=[];show()}
+    throw e;
+  }
+}
+const statusLabel={passed:'通过',failed:'失败',blocked:'未验证',error:'请求错误',observed:'仅观察'};
+const statusStyle={passed:'ok',failed:'fail',blocked:'warn',error:'fail',observed:'off'};
+function detail(r){
+  const http=r.httpStatus??'无响应';
+  const expect=r.expectedHttp==null?'（仅记录）':'（预期 '+r.expectedHttp+'）';
+  return `<p class="small ${r.status==='passed'?'muted':statusStyle[r.status]}">第 ${r.number} 轮 · ${esc(r.started)} · 请求 #${r.requestIndex} · HTTP ${http}${expect}
+    ${r.actual!==undefined&&r.actual!==null?' · 业务实际 '+val(r.actual):''}</p><p class="small">${esc(r.message)}</p>`;
+}
+function resultCard(s){
+  const now=current().rows.find(r=>r.id===s.id);
+  const history=work.rounds.slice(0,-1).flatMap(b=>b.rows.filter(r=>r.id===s.id));
+  const last=now||history.at(-1);
+  const {actor,reason}=pair(s);
+  const canRetry=last&&last.status!=='passed'&&last.status!=='observed';
+  return `<article class="card case" data-case="${s.id}"><div class="row space tight">${caption(s)}
+  ${now?tag(statusLabel[now.status],statusStyle[now.status]):tag('本轮未运行','off')}</div>
+  <div class="row space tight"><div>${s.origin==='example'&&!work.successOK?'示例值（待确认）':'期望'} ${expectation(s)}</div><small>${last?.actor.alias?esc(last.actor.alias):actor?esc(actor.alias):'未配对'}</small></div>
+  ${now?detail(now):'<p>'+esc(reason||'不在本次确认范围内')+'</p>'}
+  ${history.length?`<details class="stateHistory"><summary>历史 · 第 ${history.at(-1).number} 轮${statusLabel[history.at(-1).status]}，不计入本轮</summary>${history.map(detail).join('')}</details>`:''}
+  ${canRetry?`<div><button data-do="stateRetry" data-id="${s.id}">只复测 #${String(cases().indexOf(s)+1).padStart(2,'0')}</button>
+    ${work.demo?'<p class="small">使用本机正常响应，保留原检查条件。</p>':''}</div>`:''}</article>`;
+}
+function report(){
+  const b=current(),rows=b.rows,n=cases().length;
+  const passed=rows.filter(r=>r.status==='passed').length;
+  const failed=rows.filter(r=>['failed','error'].includes(r.status)).length;
+  const checked=rows.filter(r=>r.verified).length;
+  const stats=[['通过',passed,'ok'],['失败',failed,'fail'],['未验证',rows.length-passed-failed,'warn'],['本轮未运行',Math.max(0,n-rows.length),'muted']];
+  const cumulative=cases().map(s=>latest(s.id)).filter(Boolean);
+  const records=onlyObserve()?`<article class="card case"><h3>只观察返回 · 不计通过</h3>${detail(rows[0])}</article>`:cases().map(resultCard).join('');
+  const noLogin=!work.demo&&!onlyObserve()&&smart().loginId&&!work.actors.length;
+  return `<div class="title row space"><div><h1>测试报告</h1><p>${esc(target().name)} · 第 ${b.number} 轮 · ${b.requests} 次真实 GET · ${n?'本轮业务已测 '+checked+'/'+n:'本轮仅观察，不计通过'}</p></div>
+  <button data-do="plan">← 返回计划</button></div>
+  <div class="stats stateStats">${stats.map(([k,v,c])=>`<div class="card"><small>${k}</small><b class="${c}">${v}</b></div>`).join('')}</div>
+  <div class="grid"><section class="stack" id="stateList">
+  ${n?tip('累计已测 '+cumulative.filter(r=>r.verified).length+'/'+n+' · 通过 '+cumulative.filter(r=>r.status==='passed').length+' 项。累计按每项最近一次结果统计，历史不计作本轮通过。'):''}
+  ${records}${manual()}</section>
+  <aside class="card stack"><h2>${work.demo?'本机练习结果':'下一步'}</h2>${projectLine()}
+  ${work.demo?tip('来自本机合成服务的真实请求，响应设置：'+samples[b.preset]+'。不代表业务系统已通过。'):
+    noLogin?'<p>有测试账号后可先测登录结果。其余状态要用事先知道条件的账号。</p>':
+    '<p>只对已核对的业务值作判断。未准备的数据不会计入通过。</p>'}
+  ${!work.demo&&!onlyObserve()&&smart().loginId?`<button class="primary" data-do="account">${noLogin?'继续测登录':'添加有已知状态的测试账号'}</button>`:''}
+  <button data-do="plan">调整测试计划</button><button class="quiet" data-do="advanced">字段检查 / 高级测试</button></aside></div>`;
+}
+
+
+function updateQuery(){
+  panel('本次测试参数',`${field(one().query[0],'query','例如 {} 或不超过 16 个字的普通测试值')}<p>不要填写账号、凭据或私人资料。更改后会清除所有身份和报告。</p><button class="primary" data-do="saveQuery">确认参数</button>`);
+  $('query').value=work.value;
+}
+function saveQuery(){
+  const v=$('query').value;
+  if(!/^(?:\{\}|[a-zA-Z0-9_\-\u4e00-\u9fff]{1,16})$/.test(v))throw Error('仅支持 {} 或 1–16 个汉字、字母、数字、下划线和短横线。');
+  if(work.value!==v){
+    work.value=v;work.actors=[];work.enabled.clear();work.successOK=false;work.rounds=[];
+  }
+  closePanel();show();
+}
+$('file').onchange=e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(file&&!busy)locked(()=>importDoc(file));
+};
+document.addEventListener('change',e=>{
+  if(!work?.demo||busy||$('panel').open)return;
+  const t=e.target;
+  if(t.dataset.actor)t.checked?work.enabled.add(t.dataset.actor):work.enabled.delete(t.dataset.actor);
+  else if(t.id==='statePreset')work.preset=t.value;
+  else return;
+  work.rounds=[];show('plan',false);
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-do]');
+  if(!b||busy||!config)return;
+  const key=b.dataset.do;
+  error();
+  try{
+    switch(key){
+      case 'home':clear();show();break;
+      case 'advanced':location.assign('/advanced');break;
+      case 'states':locked(()=>importDoc(null));break;
+      case 'upload':$('file').click();break;
+      case 'preview':panel('核对原文 · '+esc(source().name),'<pre class="source">'+source().markdown.split(/\r\n?|\n/).map((l,i)=>String(i+1).padStart(2,'0')+'  '+esc(l)).join('\n')+'</pre>');break;
+      case 'help':panel('第一次怎么用？','<h3>01　导入文档</h3><p>第一次可以选择内置示例，无需任何账号。自己的文档请用单个 GET 接口规格表。</p><h3>02　核对后发送</h3><p>看左侧检查点与来源，按右侧提示选择项目或确认条件。示例只连接本机服务。</p><h3>03　看报告</h3><p>有错误可单独复测。未验证不算通过；业务状态用测试前已知的数据准备。</p>');break;
+      case 'close':closePanel();break;
+      case 'plan':case 'report':show(key);break;
+      case 'use':selectProject(config.projects[Number(b.dataset.index)]);break;
+      case 'project':openProject();break;
+      case 'projectLogin':openProject(true);break;
+      case 'clearActors':work.actors=[];work.enabled.clear();work.rounds=[];work.successOK=false;show();break;
+      case 'saveProject':locked(saveProject);break;
+      case 'account':account();break;
+      case 'saveActor':saveActor();break;
+      case 'query':updateQuery();break;
+      case 'saveQuery':saveQuery();break;
+      case 'run':preview();break;
+      case 'stateRetry':preview(b.dataset.id);break;
+      case 'send':case 'observe':locked(()=>execute(key==='observe'));break;
+    }
+  }catch(err){error(err.message)}
+});
+addEventListener('pagehide',()=>{clear();$('view').replaceChildren()});
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+locked(async()=>{
+  const res=await fetch('/api/config');
+  if(!res.ok)throw Error('本机服务未连接，请重新启动工作台。');
+  config=await res.json();show();
+});
+</script>
+</body>
+</html>

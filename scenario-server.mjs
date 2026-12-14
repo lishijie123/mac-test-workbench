@@ -1,5 +1,7 @@
 // 会话内的状态测试。浏览器只选择检查点和独立前置条件，不接收请求模板或自定义预期。
 import { createHmac } from 'node:crypto';
+import { previewSmart } from './smart-server.mjs';
+import { isSafeSmartQuery } from './smart-plan.mjs';
 import { parseScenarioPlan } from './scenario-plan.mjs';
 import { preflightSpecBatch, runCases } from './runner.mjs';
 import { InputError, requireInput as check } from './project-config.mjs';
@@ -43,7 +45,7 @@ function identitiesOf(rows,plan) {
   return byId;
 }
 
-function selectRows(data,plan,project) {
+function selectRows(data,plan,project,businessOnly=false) {
   const byId=identitiesOf(data.identities,plan);
   const used=new Set(), selected=[];
   const login=data.identities.some(i=>!i.anonymous);
@@ -59,15 +61,16 @@ function selectRows(data,plan,project) {
   let previous=-1;
   for (const row of data.scenarios) {
     check(only(row,['id','identityId','status','confirmed','exampleConfirmed','query','prerequisiteId','prerequisiteConfirmed']) &&
-      row.confirmed===true && Number.isInteger(row.status) && row.status>=100 && row.status<=599,
-      '每个检查点都须确认 HTTP 状态和业务条件，不接受额外指令。');
+      row.confirmed===true && (businessOnly ? row.status===null :
+        Number.isInteger(row.status) && row.status>=100 && row.status<=599),
+      '请按当前模式确认检查点与业务条件，不接受额外指令。');
     const index=plan.scenarios.findIndex(s=>s.id===row.id);
     check(index>previous,'检查点不存在、重复或顺序不正确，请重新核对。');
     previous=index;
     const scenario=plan.scenarios[index], identity=byId.get(row.identityId);
     check(identity && (scenario.authMode==='none')===identity.anonymous &&
       scenario.requiredTags.every(tag=>identity.tags.includes(tag)),'身份不符合所选检查点的独立前置状态。');
-    check((row.status>=200 && row.status<300) || (identity.anonymous && [401,403].includes(row.status)),
+    if (!businessOnly) check((row.status>=200 && row.status<300) || (identity.anonymous && [401,403].includes(row.status)),
       '登录身份仅允许预期 2xx，匿名可明确选择 2xx、401 或 403。业务值不是 HTTP 状态。');
     let guard;
     if (scenario.role==='enum') {
@@ -157,24 +160,63 @@ export function prepareScenarios(data,key,project) {
       (identity.anonymous ? Object.keys(item.headers).length===0 : !!s.credentialKey),
       '原始文档与已确认的状态不一致。');
   });
+  return preflight(rows,draft,data.baseUrl);
+}
+
+// 登录向导没有通用 HTTP 预期；只依据智能预览准许的单一只读接口生成请求。
+// 匿名检查由 smart/run 单独核对原文可能指定的匿名 HTTP 状态。
+export function prepareGuided(data,key,project) {
+  check(only(data,['documents','planId','baseUrl','projectId','confirmedOrigin','authorized','readyOnly',
+    'identities','scenarios','auth','header','timeoutMs','confirmQuery']) && data.authorized===true &&
+    data.confirmedOrigin===data.baseUrl && project && project.id===data.projectId &&
+    project.baseUrl===data.baseUrl && ['bearer','header'].includes(project.auth),
+    '请确认已登记的登录项目和本次授权目标。');
+  const draft=previewSmart({documents:data.documents},key);
+  const {smart}=draft;
+  check(!draft.issues.length && draft.planId===data.planId && smart.mode==='check' &&
+    smart.loginId && smart.canEditQuery && smart.queryKeys.length===1 &&
+    (!Object.hasOwn(data,'confirmQuery') || data.confirmQuery===true),
+    '只允许使用同一份已预览的安全只读接口。');
+  const rows=selectRows(data,draft,project,true);
+  const value=rows[0].row.query[0], [queryKey]=smart.queryKeys;
+  check(isSafeSmartQuery(queryKey,value) && (data.confirmQuery===true ||
+    (smart.ready && value===smart.query[0]?.value)), '请核对并确认唯一的安全查询参数。');
+  for (const entry of rows) {
+    const {scenario:s,identity,row}=entry;
+    check(s.login && !identity.anonymous && s.credentialKey && s.specId===smart.specId &&
+      s.method==='GET' && s.path===smart.path && s.query.length===1 && s.query[0]===queryKey &&
+      row.query.length===1 && row.query[0]===value &&
+      (s.id===smart.loginId || (s.role==='enum' && entry.guard?.id===smart.loginId)),
+      '仅限同一接口、同一查询及已确认登录前置的状态检查。');
+    const token='{{'+s.credentialKey+'}}';
+    entry.item={id:s.id,method:'GET',path:s.path+'?'+queryKey+'={{'+s.queryKeys[0]+'}}',
+      headers:project.auth==='bearer'?{Authorization:'Bearer '+token}:{[project.header]:token},
+      expect:{status:null}};
+  }
+  return preflight(rows,draft,data.baseUrl,true);
+}
+
+function preflight(rows,draft,baseUrl,businessOnly=false) {
   const batch=groupRequests(rows,draft);
-  try { preflightSpecBatch(batch.cases,data.baseUrl,batch.variables); }
+  try { preflightSpecBatch(batch.cases,baseUrl,batch.variables,businessOnly); }
   catch (e) { throw new InputError(e.message); }
   const untestedIds=draft.scenarios.filter(s=>!rows.some(r=>r.scenario===s)).map(s=>s.id);
   const summary={documented:draft.scenarios.length,total:rows.length,passed:0,failed:0,error:0,blocked:0,
     untested:untestedIds.length,untestedIds,requests:batch.cases.length,manual:draft.manual.length};
-  return {...batch,summary};
+  return {...batch,summary,businessOnly};
 }
 
-function outcome(entry,group,raw,requestIndex) {
+function outcome(entry,group,raw,requestIndex,businessOnly) {
   const s=entry.scenario;
   const result={id:s.id,scenarioId:s.id,specId:s.specId,sourceIndex:s.sourceIndex,sourceLine:s.line,
     requestIndex,method:'GET',httpStatus:raw.httpStatus,durationMs:raw.durationMs,checks:[],prerequisiteFailed:false};
+  if (businessOnly) Object.assign(result,{assertionScope:'business-only',
+    httpVerdict:raw.httpStatus===undefined?'unavailable':'observed'});
   const finish=(status,message)=>({...result,status,message});
   if (raw.status==='error' || raw.status==='blocked') return finish(raw.status,raw.message);
-  const [http,...fields]=raw.checks;
-  result.checks.push({...http,kind:'http'});
-  if (!http.passed) {
+  const fields=businessOnly ? raw.checks : raw.checks.slice(1);
+  if (!businessOnly) result.checks.push({...raw.checks[0],kind:'http'});
+  if (!businessOnly && !raw.checks[0].passed) {
     result.prerequisiteFailed=true;
     return finish('failed','HTTP 状态不符，未计业务状态通过。');
   }
@@ -194,17 +236,17 @@ function outcome(entry,group,raw,requestIndex) {
   const actual=business.passed ? expected : entry.alternatives.find(a=>fields[a.index].passed)?.expected;
   result.checks.push({kind:'business',label:'JSON · 第 '+s.line+' 行 · 业务状态',passed:business.passed,
     expected,actual:actual??(business.actual==='〈缺失〉'?'〈缺失〉':'〈未匹配〉')});
-  return business.passed ? finish('passed','HTTP 与该业务状态均通过。')
+  return business.passed ? finish('passed',businessOnly?'该业务状态通过，HTTP 仅记录实际值。':'HTTP 与该业务状态均通过。')
     : finish('failed','第 '+s.line+' 行的业务状态与确认值不符。');
 }
 
 export async function runScenarios(batch,options,onResult) {
   let requestIndex=0;
-  const {cases,variables,groups,summary}=batch;
-  await runCases({...options,cases,variables,specBatch:true,exactStates:true},raw=>{
+  const {cases,variables,groups,summary,businessOnly}=batch;
+  await runCases({...options,cases,variables,specBatch:true,exactStates:true,businessOnly},raw=>{
     const group=groups[requestIndex++];
     for (const entry of group.rows) {
-      const result=outcome(entry,group,raw,requestIndex);
+      const result=outcome(entry,group,raw,requestIndex,businessOnly);
       summary[result.status]++;
       onResult(result,entry.index+1);
     }

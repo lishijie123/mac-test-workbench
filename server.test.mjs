@@ -9,7 +9,7 @@ import test from 'node:test';
 test('本机 UI 接口：文档预览、同源与授权、并发、写入、断言失败', async () => {
 const {url,close}=await startServer({port:0});
 try{
- const home=await fetch(url), html=await home.text();
+ const home=await fetch(url+'/advanced'), html=await home.text();
  assert.equal(home.status,200);
  assert(!html.includes('APP_NONCE'));
  const ids=[...html.matchAll(/id="([^"]+)"/g)].map(x=>x[1]);

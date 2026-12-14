@@ -119,10 +119,14 @@ function prepareRequest(item, origin, vars, allowWrite) {
   return { method, url, headers, body };
 }
 
-function prepare(item, origin, vars, allowWrite) {
+function prepare(item, origin, vars, allowWrite, businessOnly=false) {
   const request = prepareRequest(item, origin, vars, allowWrite);
   const e = item.expect;
-  requireSafe(Number.isInteger(e?.status) && e.status >= 100 && e.status <= 599, '缺少有效的预期 HTTP 状态码。');
+  if (businessOnly) {
+    requireSafe(item.method==='GET' && e?.status===null && Array.isArray(e.rules) && e.rules.length &&
+      e.rules.every(r=>r?.kind==='equals') && !item.extract && !e.json && e.contains===undefined,
+      '向导仅支持明确业务条件的只读状态检查。');
+  } else requireSafe(Number.isInteger(e?.status) && e.status >= 100 && e.status <= 599, '缺少有效的预期 HTTP 状态码。');
   requireSafe(e.json === undefined || isObject(e.json), 'JSON 断言应为字段和值的映射。');
   requireSafe(e.contains === undefined || (typeof e.contains === 'string' && e.contains.length > 0), '文本断言不能为空。');
   const assertions = Object.entries(e.json ?? {}).map(([key, value]) => [key, fieldPath(key), substitute(value, vars)]);
@@ -163,6 +167,8 @@ async function send(plan, timeoutMs, signal, strictJson = false) {
     if ([300, 301, 302, 303, 305, 307, 308].includes(status) ||
       (status >= 300 && status < 400 && response.headers.location !== undefined))
       return { httpStatus: status, status: 'blocked', message: '已拦截重定向，未跟随跳转。' };
+    if (strictJson && (status===204 || status===205))
+      return {httpStatus:status,status:'blocked',message:'HTTP 不应包含响应正文，无法判定业务状态。'};
     const chunks = [];
     let bytes = 0;
     for await (const chunk of response) {
@@ -248,7 +254,10 @@ function evaluate(plan, response, vars, exactStates) {
   if (response.status) return response;
   const { text, httpStatus } = response;
   let data;
-  const checks = [{ label: 'HTTP 状态码', passed: httpStatus === plan.status, expected: plan.status, actual: httpStatus }];
+  // 只在经授权的登录状态向导里允许无 HTTP 预期；异常状态不能参与业务比对。
+  if (plan.status===null && !(httpStatus>=200 && httpStatus<300))
+    return {httpStatus,status:'blocked',message:'HTTP 不是 2xx，未判定登录后的业务状态。'};
+  const checks = plan.status===null ? [] : [{ label: 'HTTP 状态码', passed: httpStatus === plan.status, expected: plan.status, actual: httpStatus }];
   // 仅明确标记为纯文本、且没有 JSON 断言或提取时，原文无需按 JSON 数字解读。
   const textOnly = response.plain && !plan.assertions.length && !plan.fieldRules.length && !plan.extract.length;
   try {
@@ -256,6 +265,7 @@ function evaluate(plan, response, vars, exactStates) {
     if (exactStates && !textOnly) checkStateIntegers(text);
   } catch (err) {
     // 非 JSON 文本仍可做文本检查；歧义 JSON 不参与断言或变量提取。
+    if (plan.status===null) return {httpStatus,status:'error',message:'响应 JSON 无效、字段重复或数字精度不安全。'};
     if (err instanceof UnsafeJson) {
       checks.push({label:'响应 JSON 有效性', passed:false});
       return {httpStatus, checks, status:'failed', message:'响应校验失败：' + err.message};
@@ -340,26 +350,28 @@ function preflightWrites(cases, origin, vars) {
 }
 
 // 所有查询值和凭据均已显式提供，按实际编码后的 URL 和请求头做整批预检，不发包。
-export function preflightSpecBatch(cases, baseUrl, variables) {
+export function preflightSpecBatch(cases, baseUrl, variables, businessOnly=false) {
   const origin = validateBaseUrl(baseUrl);
   const vars = new Map(Object.entries(variables));
   for (const [index,item] of cases.entries()) {
     try {
       requireSafe(item.method === 'GET', '规格只支持 GET。');
-      prepare(item, origin, vars, false);
+      prepare(item, origin, vars, false, businessOnly);
     } catch {
       throw new Blocked('整批未发送：所选第 ' + (index+1) + ' 条的参数、请求头或编码后地址无效。');
     }
   }
 }
 
-export async function runCases({ cases, baseUrl, variables = {}, allowWrite = false, timeoutMs = 5000, signal, specBatch = false, exactStates = false }, onEvent = () => {}) {
+export async function runCases({ cases, baseUrl, variables = {}, allowWrite = false, timeoutMs = 5000, signal, specBatch = false, exactStates = false, businessOnly = false }, onEvent = () => {}) {
   requireSafe(Array.isArray(cases) && cases.length <= MAX_CASES, '每次最多运行 50 条用例。');
   const vars = new Map();
   let origin, invalid;
   try {
     origin = validateBaseUrl(baseUrl);
     requireSafe(Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 30000, '超时时间应为 1 到 30000 毫秒。');
+    requireSafe(!businessOnly || (specBatch===true && exactStates===true && !allowWrite),
+      '仅限只读状态向导记录实际 HTTP。');
     const limit = specBatch === true && cases.every(c=>c?.method==='GET') ? MAX_CASES * 21 : 100;
     requireSafe(isObject(variables) && Object.keys(variables).length <= limit, '请提供不超过 ' + limit + ' 项的变量对象。');
     for (const [key, value] of Object.entries(variables)) {
@@ -384,12 +396,12 @@ export async function runCases({ cases, baseUrl, variables = {}, allowWrite = fa
     let outcome = invalid, start = performance.now();
     if (!invalid) {
       try {
-        const plan = prepare(item, origin, vars, allowWrite);
+        const plan = prepare(item, origin, vars, allowWrite, businessOnly);
         if (next > performance.now()) await delay(next - performance.now(), undefined, { signal });
         requireSafe(!signal?.aborted, '已停止。');
         start = performance.now();
         next = start + 150;
-        outcome = evaluate(plan, await send(plan, timeoutMs, signal), vars, exactStates);
+        outcome = evaluate(plan, await send(plan, timeoutMs, signal, businessOnly), vars, exactStates);
       } catch (err) { outcome = problem(err); }
     }
     // Do not fall back to a previous token after a failed login/extraction.

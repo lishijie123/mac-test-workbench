@@ -76,7 +76,8 @@
 <label class="field">登录方式<select id="projectAuth"><option value="none">无需登录</option><option value="bearer">Bearer · 测试令牌</option><option value="header">自定义登录头</option></select></label>
 <label class="field" hidden>登录头名称<input class="input" id="projectHeader" placeholder="X-Token" autocomplete="off" spellcheck="false"></label>
 <label class="field" hidden><span id="tokenTitle">临时凭据</span><input class="input" id="projectToken" type="password" autocomplete="off" placeholder="可稍后填写，不保存到项目"></label>
-<p id="originHint" class="notice hint">仅登记来源地址，不从文档自动读取。非本机地址必须使用 HTTPS。</p>
+<p id="originHint" class="notice hint" role="status"></p>
+<div id="privateHttpWarning" class="notice warning" hidden><p id="privateHttpRisk"></p><label class="check smallgap"><input type="checkbox" id="allowPrivateHttp" autocomplete="off"><span>我确认这是已授权的公司内网测试地址，并了解 HTTP 明文传输风险。</span></label></div>
 <p id="projectError" role="alert" class="notice danger" hidden></p>
 <button id="saveProject" class="primary">我有权测试此地址，确认并保存</button>
 <small>保存不会调用业务接口。每次运行仍需核对并单独授权。</small>
@@ -425,16 +426,42 @@ function projectOrigin(){
   try{if(new URL(raw).origin===raw)return raw}catch{}
   return '';
 }
+const privateHttpRisk='HTTP 明文传输请求参数和登录凭据。仅限已授权的可信公司内网，使用短期测试凭据，勿填生产环境。优先使用 HTTPS。';
+// 只识别规范 IPv4 字面量；不解析域名，不把缩写、八进制等改写为可信地址。
+function privateHttp(url){
+  return /^http:\/\/(?:10\.\d+|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d+\.\d+(?::\d+)?$/.test(url)
+    && new URL(url).origin===url;
+}
+function publicHttp(url){
+  return url.startsWith('http:')&&!privateHttp(url)&&!['127.0.0.1','localhost','[::1]'].includes(new URL(url).hostname);
+}
+function resetHttpConsent(){
+  $('allowPrivateHttp').checked=false;
+  $('allowPrivateHttp').value='';
+}
+function confirmedHttp(url){
+  return $('allowPrivateHttp').checked&&$('allowPrivateHttp').value===url;
+}
+$('allowPrivateHttp').onchange=()=>{
+  $('allowPrivateHttp').value=$('allowPrivateHttp').checked?projectOrigin():'';
+  projectHint();
+};
 function projectHint(){
   const auth=$('projectAuth').value, url=projectOrigin();
   $('projectHeader').parentElement.hidden=auth!=='header';
   $('projectToken').parentElement.hidden=auth==='none';
   $('tokenTitle').textContent='本次会话共用登录 · '+(auth==='bearer'?'令牌（不含 Bearer）':'完整头值');
-  $('originHint').textContent=url?'登记 '+url+'。会话凭据仅复用于此项目中需要登录的接口。':'非本机地址只允许 HTTPS，请输入完整来源地址。';
+  const internal=privateHttp(url),denied=publicHttp(url);
+  $('originHint').textContent=denied?'不支持公网 HTTP 或普通域名 HTTP。请使用 HTTPS 或已授权内网的 IPv4 地址。':
+    url?'登记 '+url+'。会话凭据仅复用于此项目中需要登录的接口。':'输入协议、主机及可选端口，不含路径。HTTP 仅支持本机回环或明确授权的内网 IPv4 地址。';
+  $('privateHttpWarning').hidden=!internal;
+  $('privateHttpRisk').textContent=internal?url+' · '+privateHttpRisk:'';
+  $('saveProject').disabled=denied||internal&&!confirmedHttp(url);
 }
 $('projectAuth').onchange=()=>{$('projectToken').value='';projectHint()};
-$('projectHeader').oninput=$('projectUrl').oninput=()=>{$('projectToken').value='';projectHint()};
-$('projectDrawer').onclose=()=>{$('projectToken').value=''};
+$('projectHeader').oninput=()=>{$('projectToken').value='';projectHint()};
+$('projectUrl').oninput=()=>{resetHttpConsent();$('projectToken').value='';projectError(config.projectError);projectHint()};
+$('projectDrawer').onclose=()=>{resetHttpConsent();$('projectToken').value=''};
 $('projectDrawer').oncancel=e=>{if($('projectBody').disabled)e.preventDefault()};
 $('closeProject').onclick=()=>$('projectDrawer').close();
 function projectError(text=''){
@@ -462,7 +489,7 @@ function openProject(){
   let i=1;while(getProjects().some(p=>p.name==='测试项目 '+i))i++;
   $('projectName').value='测试项目 '+i;
   $('projectUrl').value=$('projectHeader').value=$('projectToken').value='';
-  $('projectAuth').value='none';projectHint();projectError(config.projectError);
+  resetHttpConsent();$('projectAuth').value='none';projectHint();projectError(config.projectError);
   $('projectDrawer').showModal();$('projectUrl').focus();
 }
 $('project').onclick=$('configureProject').onclick=openProject;
@@ -473,6 +500,11 @@ $('saveProject').onclick=async()=>{
   $('projectBody').disabled=true;
   try{
     const payload={name,baseUrl,auth,authorized:true,confirmedOrigin:baseUrl};
+    if(publicHttp(baseUrl))return projectError('公网或域名地址请使用 HTTPS。');
+    if(privateHttp(baseUrl)){
+      if(!confirmedHttp(baseUrl))return projectError('请单独确认内网地址和明文传输风险。');
+      payload.allowPrivateHttp=true;
+    }
     if(auth==='header')payload.header=$('projectHeader').value.trim();
     const {projects}=await (await post('projects',payload)).json();
     const saved=projects.find(p=>p.name===name&&p.baseUrl===baseUrl);
@@ -687,7 +719,9 @@ function refreshBatch(){
     row.summary.textContent='调整检查 · 结构 '+(checks.length-equal)+' 项 · 值匹配 '+equal+' 项 · 未选 '+(row.rules.length-checks.length)+' 项';
   }
   const mode=$('batchMode').value;
-  $('batchDestination').textContent=target?labelFor(target):'先选择已授权环境，或打开项目设置登记测试地址。';
+  const internal=target&&privateHttp(target.baseUrl);
+  $('batchDestination').className=internal?'notice warning':'notice hint';
+  $('batchDestination').textContent=target?labelFor(target)+(internal?'\n'+privateHttpRisk:''):'先选择已授权环境，或打开项目设置登记测试地址。';
   $('loginBox').hidden=!chosen.some(r=>r.spec.login);
   $('batchHeader').parentElement.hidden=mode!=='header';
   $('batchToken').parentElement.hidden=mode==='none';
@@ -764,7 +798,7 @@ async function executeBatch(single){
     const previous=batchResult?.rows.get(single.spec.id);
     if(!batchRows.includes(single)||issueFor(single)||!['failed','error'].includes(previous?.status)||
        previous.method!=='GET'||batchResult.environment!==envKey(target))return;
-    if(!confirm('授权在 '+labelFor(target)+' 仅复测 #'+(single.index+1)+' GET '+single.spec.path+
+    if(!confirm((privateHttp(target.baseUrl)?privateHttpRisk+'\n':'')+'授权在 '+labelFor(target)+' 仅复测 #'+(single.index+1)+' GET '+single.spec.path+
       '？使用原条件'+(single.spec.login?'及当前项目临时凭据':'')+'。其他接口不会发送，继续将替换本批报告。'))return;
   }else if(!$('batchAuth').checked||$('batchRun').disabled)return;
   const active=single?[single]:readyRows();

@@ -318,3 +318,38 @@ test('多表明确只执行第 2、3 项：原编号、源文件行、业务失�
   assert.match(block.evidenceSvg,/用例 #3/);
   assert.deepEqual(summary,{total:2,passed:0,failed:1,blocked:1,error:0,documented:3,untested:1,untestedIds:['spec-1']});
 });
+
+test('内网 HTTP 项目只登记规范的 RFC 1918 地址：精确授权、明文风险确认和重启复核',async t=>{
+  // 仅在回环控制台登记合成地址，不执行接口，不向任何内网地址发包。
+  const {connect,project,file,sent}=await projectClient(t);
+  const {post,save,config}=await connect();
+  const input=baseUrl=>({...project,baseUrl,confirmedOrigin:baseUrl,allowPrivateHttp:true});
+  const first=input('http://10.241.72.43:8234');
+  for (const invalid of [{authorized:false},{confirmedOrigin:'http://10.241.72.43:8235'},
+    {allowPrivateHttp:undefined},{allowPrivateHttp:false},{allowPrivateHttp:'true'},{allowPrivateHttp:1},
+    {token:'private-marker'}]) {
+    assert.equal((await post('projects',{...first,...invalid})).status,400);
+  }
+  for (const host of ['192.0.2.4','198.51.100.8','203.0.113.7','169.254.1.2','172.15.255.255','172.32.0.1',
+    '192.167.255.255','192.169.0.1','qa.invalid','10.1.2.3.example.invalid','10.2','10.1.2.03',
+    '167772161','0x0a000001','%31%30.1.2.3','[::ffff:10.1.2.3]','10.1.2.3.','user:pw@10.1.2.3',
+    '10.1.2.3:0','10.1.2.3:70000','10.1.2.3/path','10.1.2.3?q=1','10.1.2.3#frag']) {
+    assert.equal((await post('projects',input('http://'+host))).status,400,host);
+  }
+  assert.deepEqual((await config()).projects,[]);
+  const list=[];
+  for (const host of ['10.241.72.43:8234','172.16.0.8','172.31.254.17:8100','192.168.233.54']) {
+    const saved=await save({...input('http://'+host),name:'内网样例 '+list.length});
+    assert.equal(saved.allowPrivateHttp,true);
+    assert.equal(saved.baseUrl,'http://'+host);
+    list.push(saved);
+  }
+  const fresh=await connect();
+  assert.deepEqual((await fresh.config()).projects,list);
+  delete list[0].allowPrivateHttp;
+  await writeFile(file,JSON.stringify(list));
+  const after=await fresh.config();
+  assert.ok(after.projectError);
+  assert.deepEqual(after.projects,[]);
+  assert.deepEqual(sent,[]);
+});

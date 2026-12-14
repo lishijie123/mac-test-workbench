@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync,
   readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { isIPv4 } from 'node:net';
 import { isAbsolute, join } from 'node:path';
 import { parseSafeJson } from './parser.mjs';
 import { allowedHeaderName } from './runner.mjs';
@@ -17,19 +18,24 @@ const only = (value, keys) => value && typeof value === 'object' && !Array.isArr
 const loopback = new Set(['127.0.0.1','localhost','[::1]']);
 
 function validateProject(p) {
-  requireInput(only(p,['id','name','baseUrl','auth','header']) && typeof p.id === 'string' && uniqueId.test(p.id),
+  requireInput(only(p,['id','name','baseUrl','auth','header','allowPrivateHttp']) && typeof p.id === 'string' && uniqueId.test(p.id),
     '项目标识有误。');
   requireInput(typeof p.name === 'string' && p.name === p.name.trim() &&
     /^[\p{L}\p{N} ._()（）·-]{1,40}$/u.test(p.name) && /[\p{L}\p{N}]/u.test(p.name),
     '请填写 1–40 字的项目别名，不要填入账号或凭据。');
-  const message = '请输入准确的 https://主机[:端口]，不要附带路径、账号或查询参数。本机回环地址也可用 HTTP。';
+  const message = '请输入准确的 https://主机[:端口]，不要附带路径、账号或查询参数。HTTP 仅支持本机回环或明确授权的内网 IPv4 地址。';
   let url;
   try { url = new URL(p.baseUrl); } catch { throw new InputError(message); }
+  // 只识别 RFC 1918 IPv4 字面量，不解析主机名，也不向目标发送探测请求。
+  const privateHttp = url.protocol === 'http:' && isIPv4(url.hostname) &&
+    /^(?:10\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.)/.test(url.hostname);
   // 不对授权内容做隐式改写：拒绝缩略 IP、编码主机、凭据、路径、片段和非标准形式。
   requireInput(p.baseUrl === url.origin && p.baseUrl.length <= 300 &&
-    (url.protocol === 'https:' || (url.protocol === 'http:' && loopback.has(url.hostname))) &&
+    (url.protocol === 'https:' || privateHttp || (url.protocol === 'http:' && loopback.has(url.hostname))) &&
     url.port !== '0' && !url.hostname.endsWith('.') &&
     !/^(?:0\.|169\.254\.|127\.(?!0\.0\.1$)|\[::\]|\[::ffff:|\[fe[89ab])/i.test(url.hostname), message);
+  requireInput(privateHttp ? p.allowPrivateHttp===true : !Object.hasOwn(p,'allowPrivateHttp'),
+    '请单独确认已授权的内网测试地址，并知晓 HTTP 会明文传输登录凭据与参数。');
   requireInput(['none','bearer','header'].includes(p.auth) && (p.auth === 'header'
     ? typeof p.header === 'string' && /^[\w-]{1,80}$/.test(p.header) && allowedHeaderName(p.header)
     : !Object.hasOwn(p,'header')), '请选择登录方式，自定义方式只填写允许的请求头名称。');
@@ -100,11 +106,13 @@ export function projectStore(dir = join(homedir(), '.mac-test-workbench')) {
   return {
     list,
     add(data, origin, demo) {
-      requireInput(only(data,['name','baseUrl','auth','header','authorized','confirmedOrigin']) &&
+      requireInput(only(data,['name','baseUrl','auth','header','authorized','confirmedOrigin','allowPrivateHttp']) &&
+        (data.allowPrivateHttp===undefined || typeof data.allowPrivateHttp==='boolean') &&
         data.authorized===true && data.confirmedOrigin===data.baseUrl,
         '请明确核对并授权该测试环境的协议、主机和端口。不要提交凭据。');
       const {name,baseUrl,auth}=data;
       const project={id:randomUUID(),name,baseUrl,auth,...(Object.hasOwn(data,'header') && {header:data.header})};
+      if (data.allowPrivateHttp===true) project.allowPrivateHttp=true;
       validateProject(project);
       checkDestination(baseUrl, origin, demo);
       return update(projects=>{

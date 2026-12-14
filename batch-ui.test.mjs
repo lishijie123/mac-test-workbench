@@ -155,4 +155,73 @@ test('Chromium：真实本机规格表导入、项目会话、选择与重导、
   assert.ok(await p.isHidden('#batchReturn'));
   assert.ok(await p.isDisabled('#batchDownload'));
   assert.deepEqual(errors,[]);
+
+  await t.test('只登记合成内网地址：明文风险单独确认，改址后清空；不向登记地址发请求', async () => {
+    const internal='http://10.202.233.19:8719';
+    const external=[];
+    await p.route('**/*',route=>{
+      if(new URL(route.request().url()).origin===server.url)return route.continue();
+      external.push(route.request().url());
+      return route.abort();
+    });
+    const from=posts.length;
+    await p.click('#project');
+    await p.fill('#projectUrl',internal);
+    assert.ok(await p.isVisible('#privateHttpWarning'));
+    assert.ok((await p.textContent('#privateHttpRisk')).includes(internal));
+    assert.match(await p.textContent('#privateHttpRisk'),/HTTP 明文.*登录凭据/);
+    assert.ok(await p.isDisabled('#saveProject'));
+    await p.selectOption('#projectAuth','bearer');
+    await p.fill('#projectToken','EXAMPLE_ONLY');
+    await p.check('#allowPrivateHttp');
+    assert.ok(await p.isEnabled('#saveProject'));
+    await p.fill('#projectUrl','http://192.168.244.12:8741');
+    assert.equal(await p.inputValue('#projectToken'),'');
+    assert.ok(!await p.isChecked('#allowPrivateHttp'));
+    assert.ok(await p.isDisabled('#saveProject'));
+    await p.fill('#projectUrl','http://172.31.166.40');
+    assert.ok(await p.isVisible('#privateHttpWarning'));
+    await p.check('#allowPrivateHttp');
+    await p.click('#closeProject');
+    await p.click('#project');
+    assert.ok(!await p.isChecked('#allowPrivateHttp'));
+    for(const url of ['http://test.invalid','http://192.0.2.43','http://172.32.0.2','http://10.1.1.1.invalid']){
+      await p.fill('#projectUrl',url);
+      assert.ok(await p.isHidden('#privateHttpWarning'));
+      assert.ok(await p.isDisabled('#saveProject'));
+    }
+    for(const url of ['http://10.2','http://0x0a.1.1.2','http://012.1.1.2']){
+      await p.fill('#projectUrl',url);
+      assert.ok(await p.isHidden('#privateHttpWarning'));
+      await p.click('#saveProject');
+      assert.ok(await p.isVisible('#projectError'));
+    }
+    assert.equal(posts.length,from);
+    await p.fill('#projectUrl',internal);
+    await p.check('#allowPrivateHttp');
+    await p.click('#saveProject');
+    await p.waitForSelector('#projectDrawer',{state:'hidden'});
+    assert.equal(posts[from][0],'/api/projects');
+    assert.equal(posts[from][1].allowPrivateHttp,true);
+    assert.equal(posts[from][1].confirmedOrigin,internal);
+    assert.ok((await p.innerText('#batchDestination')).includes(internal));
+    assert.match(await p.innerText('#batchDestination'),/HTTP 明文/);
+    assert.ok(!await p.isChecked('#batchAuth'));
+    assert.ok(await p.isDisabled('#batchRun'));
+    const saved=await p.inputValue('#batchTarget');
+    await p.click('#project');
+    await p.fill('#projectUrl','https://qa.example.com');
+    assert.ok(await p.isHidden('#privateHttpWarning'));
+    await p.click('#saveProject');
+    await p.waitForSelector('#projectDrawer',{state:'hidden'});
+    assert.equal(posts[from+1][0],'/api/projects');
+    assert.ok(!Object.hasOwn(posts[from+1][1],'allowPrivateHttp'));
+    await p.selectOption('#batchTarget',saved);
+    assert.match(await p.innerText('#batchDestination'),/HTTP 明文/);
+    assert.ok(!await p.isChecked('#batchAuth'));
+    assert.equal(posts.length,from+2);
+    assert.deepEqual(external,[]);
+    assert.equal(calls.length,5);
+    assert.deepEqual(errors,[]);
+  });
 });

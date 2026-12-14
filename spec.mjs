@@ -28,11 +28,11 @@ function samplePaths(text, data, safeTree) {
     }
   }
   walk(obj);
-  return paths;
+  return {paths, example:normalized};
 }
 
 export function parseSpec(lines, options, {cells, validate, validatePath, dotPath, data, safeTree, UnsafeJson, invalidTitle},
-    {offset=0, number}={}) {
+    {offset=0, number, inspect}={}) {
   const top = lines.findIndex(s => s.trim() && !/^#{1,6}\s+/.test(s.trim()));
   if (top < 0 || !/^\|?\s*地址\s*\|/.test(lines[top].trim()) ||
       !lines.some(s => /^\|?\s*接口地址\s*\|/.test(s.trim()))) return null;
@@ -47,7 +47,7 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
     const titles = lines.slice(0,top).filter(s => s.trim());
     assert(titles.length <= 1, '仅支持单一接口规格表，请拆分多个标题。');
     const title = titles[0]?.trim().replace(/^#{1,6}\s+/, '');
-    const rows = new Map(), fields = [];
+    const rows = new Map(), fields = [], descriptions = new Map();
     assert(cells(lines[top]).length === 2 && lines[top+1]?.includes('|') &&
       cells(lines[top+1]).length === 2 && cells(lines[top+1]).every(v=>/^:?-{2,}:?$/.test(v)),
       '请检查规格表的地址行与分隔行。');
@@ -92,6 +92,7 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
         !['constructor','prototype','__proto__'].includes(name) &&
         !descriptionRule(key+' '+tail.join(' ')),
         '响应行格式、数量或类型不受支持，或含未转换的断言。');
+      if (inspect) descriptions.set(line, tail[0] || '');
       fields.push({line, name, type, description:tail.filter(c=>!empty(c)).join(' · ')});
     }
     function get(key) {
@@ -115,9 +116,10 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
     });
     assert(query.length<=20 && new Set(query).size===query.length, '查询参数重复或超过 20 个。');
     const sample = get('响应示例');
-    let paths = new Map();
+    const sampleLine = line;
+    let paths = new Map(), responseExample;
     if (sample) {
-      try { paths=samplePaths(sample,data,safeTree); }
+      try { ({paths,example:responseExample}=samplePaths(sample,data,safeTree)); }
       catch (err) {
         if (err instanceof UnsafeJson) throw err;
         assert(!descriptionRule(sample),'响应示例含无法转换的预期。');
@@ -136,6 +138,8 @@ export function parseSpec(lines, options, {cells, validate, validatePath, dotPat
     line=rows.get('接口地址')?.line || first;
     validatePath(path);
     const spec=plan.spec={...request, line, login:login==='是', query, fields};
+    // 仅供状态计划在本次解析中读取说明列和示例；不把示例或默认值附加到预览对象。
+    if (inspect) inspect('spec-'+number,{descriptions, sampleLine, example:responseExample});
     notice('字段释义、默认值、必填标记及版本信息仅供参考，不自动执行。');
     notice('查询参数值及响应示例不会自动套用。仅核对手动选择的字段；字段类型不等于业务值。');
     if (options===undefined) {

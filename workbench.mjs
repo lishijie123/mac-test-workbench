@@ -57,11 +57,11 @@ border-radius:10px;font-weight:600;text-decoration:none;margin-top:auto;padding:
 a:hover{background:#074942}a:focus-visible{outline:3px solid #275ea1;outline-offset:3px}
 strong{color:#ac352a}footer{color:#52647a;font-size:14px;border-top:1px solid #dce4e9;padding-top:16px}
 </style></head><body>
-<main><aside>本机自动化测试台　/　v0.3.1</aside>
+<main><aside>本机自动化测试台　/　v0.4.0</aside>
 <h1>这次要测什么？</h1>
 <p>选一个模块，导入 Markdown，预览后再运行。第一次用，可以先跑内置示例。</p>
 <section>
-${card(api,'接口测试','导入单份或多份 GET 规格表，核对建议后再测试。也支持标准用例。',
+${card(api,'接口测试','导入 GET 规格表，核对状态或字段检查。也支持标准用例。',
   '可下载精简报告和结果证据图，证据图不是截图。','<path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/>')}
 ${card(web,'网页测试','在 Chromium 中打开网页，填写、点击，并检查文字、元素或网址。可选截图和录屏。',
   browserNote,'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20M6 6.5h.2m3 0h.2"/>')}

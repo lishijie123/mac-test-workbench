@@ -52,7 +52,7 @@ function splitDocument(markdown, source, sourceIndex, sections, issue) {
  * 所有 line 均从 1 开始、相对于其原始文件；sourceIndex 从 0 开始。
  * 一处结构或选项有误即整批无可执行用例，未选规格仍保留在 specs 中。
  */
-export function parseSpecBatch(documents, batchOptions) {
+export function parseSpecBatch(documents, batchOptions, inspect) {
   const specs = [], cases = [], issues = [], notices = [];
   const plan = {format:'spec-batch', specs, cases, issues, notices};
   const issue = ({source='',sourceIndex=0,id}, line, message) =>
@@ -104,7 +104,7 @@ export function parseSpecBatch(documents, batchOptions) {
     const number = index + 1, id = 'spec-' + number;
     const location = {id, source, sourceIndex};
     const options = selected.get(id);
-    const parsed = parseSpecSection(lines, options, {offset, number});
+    const parsed = parseSpecSection(lines, options, {offset, number, inspect});
     if (!parsed) {
       issue(location, offset+1, '规格表不完整，缺少接口地址或包含其他格式。');
       continue;

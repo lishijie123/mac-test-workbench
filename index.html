@@ -40,6 +40,28 @@
 @media(max-width:850px){#batchEditor .layout{grid-template-columns:1fr}#batchReport .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:480px){#batchPlan .opts{grid-template-columns:1fr}#batchPlan input:not([type=checkbox]){font-size:16px}#batchReport .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.actions button{white-space:nowrap}#batchTargetName{max-width:100%}#filename{overflow-wrap:anywhere}#source .actions button{padding:8px 7px;font-size:13px}}
 #batchReport b,#batchReport strong{overflow-wrap:anywhere}
+#scenarioEditor,#scenarioReportBody,#scenarioTabs{padding:0;border:0;margin:0;min-width:0}
+#scenarioTabs{margin-bottom:15px}#scenarioTabs button[aria-current]{background:var(--brand);color:white}
+#scenarioPlan .layout{grid-template-columns:minmax(0,1fr) minmax(335px,38%)}
+#scenarioPlan .input{padding:9px 11px;min-width:0}
+#scenarioPlan .fields{gap:12px}
+#scenarioPlan :is(b,strong,small,label),#scenarioReport :is(b,strong,small),#scenarioManual{overflow-wrap:anywhere;min-width:0}
+#scenarioPlan .row,#scenarioReport .row{gap:9px}
+#scenarioCards article,#scenarioResults article{padding:17px 0;border-top:1px solid var(--line)}
+#scenarioCards article:last-child,#scenarioResults article:last-child{padding-bottom:0}
+#scenarioCards select{padding:5px 9px;font-size:13px}
+#scenarioCards .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,37%);gap:10px;align-items:center}
+#scenarioCards label.check{font-weight:650}
+#identities article{background:#f6f8fa;border:1px solid var(--line);border-radius:12px;padding:12px}
+#identities .input{background:white}
+#identities label.check{font-size:13px}
+#identities .tags{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#identities button{font-size:13px}
+#scenarioReport .metrics .neutral{background:#eaf1fb;color:#215583}
+#scenarioResults .current{font-weight:600;color:var(--bad)}
+#scenarioManual{max-height:300px;overflow:auto}
+@media(max-width:850px){#scenarioPlan .layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){#scenarioCards .pair{grid-template-columns:minmax(0,1fr)}#scenarioTabs button{padding:7px 10px}#scenarioReport .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -48,7 +70,7 @@
 <section class="intro">
 <p class="eyebrow">MARKDOWN / API TEST</p>
 <div class="row between"><h1>从接口文档到测试报告</h1><div class="row"><small id="batchTargetName">未选择项目</small><button id="project" disabled>项目设置</button></div></div>
-<p class="muted smallgap">选择一份或多份 GET 规格表，自动生成接口卡片。标准用例可单独导入或粘贴预览。解析时不会请求业务接口。</p>
+<p class="muted smallgap">选择一份或多份 GET 规格表，自动生成业务状态用例或字段检查。标准用例可单独导入或粘贴预览。解析时不会请求业务接口。</p>
 </section>
 <div id="alert" class="notice danger" role="alert" hidden></div>
 <section class="card import" id="source">
@@ -83,7 +105,64 @@
 <small>保存不会调用业务接口。每次运行仍需核对并单独授权。</small>
 </div></fieldset>
 </dialog>
-<section id="batchPlan" hidden>
+<fieldset id="scenarioTabs" hidden><div class="row"><button id="stateTab">业务状态用例</button><button id="fieldTab">字段检查</button><small>两种方案分别核对、授权和执行。</small></div></fieldset>
+<section id="scenarioPlan" hidden>
+<fieldset id="scenarioEditor">
+<div class="layout">
+<div class="card">
+<div class="row between"><div class="row"><b class="step">02</b><h2>自动生成的状态用例</h2></div><label class="check"><input type="checkbox" id="scenarioAll">全选</label></div>
+<p class="gap" id="scenarioCount" role="status"></p>
+<p class="muted smallgap">按文档逐项验证业务值，不枚举状态组合。标签是测试前已知的真实条件，不能根据本次返回反推。</p>
+<div id="scenarioIssues" class="notice danger gap" role="alert" hidden></div>
+<div id="scenarioCards" class="gap"></div>
+<div id="scenarioManual" class="notice warning gap" hidden></div>
+</div>
+<aside class="fields">
+<div class="card fields">
+<div class="row between"><h2>公共条件</h2><button class="link" id="scenarioProject">项目设置 →</button></div>
+<label class="field">项目 / 测试环境<select id="scenarioTarget"></select></label>
+<p id="scenarioDestination" class="notice hint"></p>
+<label class="field">预期 HTTP 状态码<input id="scenarioStatus" inputmode="numeric" class="input" autocomplete="off" placeholder="例如 200，区别于业务 status"></label>
+<label class="field">未登录 HTTP 预期（可选）<input id="anonymousStatus" inputmode="numeric" class="input" autocomplete="off" placeholder="默认与上方一致，也可单独填 401 / 403"></label>
+<div id="scenarioQueries" class="fields"></div>
+</div>
+<div class="card fields" id="people">
+<h2>测试身份与已知条件</h2>
+<p class="muted">为不同测试身份勾选已核实的标签。自动匹配首个符合条件的身份。同一接口、同一身份和相同参数可合并请求。</p>
+<label class="field">登录方式<select id="scenarioMode"><option value="none">请选择</option><option value="bearer">Bearer · 测试令牌</option><option value="header">自定义登录头</option></select></label>
+<label class="field" hidden>登录头名称<input id="scenarioHeader" class="input" autocomplete="off" spellcheck="false"></label>
+<p id="identityHint" class="notice hint"></p>
+<div id="identities" class="fields"></div>
+<button id="addIdentity">＋ 添加测试身份</button>
+<small>只填别名与短期测试凭据，不填真实姓名或密码。身份只在本页内存中使用，切换环境或刷新即清空。</small>
+</div>
+<div class="card fields">
+<h2>确认并执行</h2>
+<label class="check"><input type="checkbox" id="confirmAnonymous">单独确认未登录用例，不携带登录凭据</label>
+<label class="check"><input type="checkbox" id="confirmExample"><span id="exampleScope">我确认成功示例作为所有登录身份的业务前提。</span></label>
+<p class="notice hint" id="scenarioSummary" role="status"></p>
+<label class="check"><input type="checkbox" id="scenarioReadyOnly">仅执行就绪项，其余保留为未测</label>
+<label class="check rule"><input type="checkbox" id="scenarioAuth"><span id="scenarioScope"></span></label>
+<button id="scenarioRun" class="primary" disabled>执行状态用例</button>
+</div>
+</aside></div>
+</fieldset>
+</section>
+<section id="scenarioReport" hidden>
+<fieldset id="scenarioReportBody">
+<div class="card">
+<div class="row between"><h2>业务状态报告</h2><button id="scenarioBack">← 返回方案</button></div>
+<p id="scenarioWhen" class="muted gap"></p>
+<p id="scenarioProgress" class="notice hint gap" role="status"></p>
+<div id="scenarioMetrics" class="metrics gap"></div>
+<p class="muted smallgap">统计的是文档检查点，不是所有状态组合。已测不等于通过。证据图是结果摘要，不是页面截图。</p>
+<button id="scenarioDownload" class="gap" disabled>下载精简报告 · JSON</button>
+<div id="scenarioResults" class="gap"></div>
+<div id="scenarioManualReport" class="notice warning gap" hidden></div>
+</div>
+</fieldset>
+</section>
+<div id="stateHint" class="notice warning gap" hidden></div><section id="batchPlan" hidden>
 <fieldset id="batchEditor">
 <div class="layout"><div>
 <div class="card">
@@ -395,7 +474,7 @@ let batchDocs=[], batchRows=[], batchData, target, batchDone=false, batchResult,
 const getProjects=()=>config.projects || [];
 const envKey=p=>p?.id?'project:'+p.id:p?.baseUrl||'';
 const labelFor=p=>p.name+' · '+p.baseUrl;
-const clearLogin=()=>{$('batchToken').value=$('projectToken').value=''};
+const clearLogin=()=>{clearPeople();$('batchToken').value=$('projectToken').value=''};
 function destOptions(){
   const t=$('batchTarget');
   t.replaceChildren(new Option('请选择项目或测试环境',''));
@@ -403,6 +482,7 @@ function destOptions(){
   t.add(new Option('本地演示 · '+config.demo,config.demo));
   for(const url of config.targets)t.add(new Option(url,url));
   t.value=envKey(target);
+  $('scenarioTarget').replaceChildren(...[...t.options].map(o=>new Option(o.text,o.value)));$('scenarioTarget').value=t.value;
   $('batchTargetName').textContent=target?labelFor(target):'未选择项目';
 }
 function switchTarget(next,token=''){
@@ -414,7 +494,7 @@ function switchTarget(next,token=''){
   $('batchHeader').value=next?.header||'';
   $('batchHeader').readOnly=!!next?.id;
   $('batchToken').value=token;
-  if(batchData)buildBatch();
+  if(batchData){buildBatch();buildStates()}
 }
 $('batchTarget').onchange=()=>{
   const value=$('batchTarget').value;
@@ -520,7 +600,7 @@ $('saveProject').onclick=async()=>{
 // 读取与解析期间锁定切换和执行；迟到响应不能覆盖后导入的文档。
 function batchLock(state){
   busy=state;
-  for(const id of ['project','batchEditor','batchReportBody','upload','sample','edit','md','parse','leaveBatch','batchExample'])$(id).disabled=state;
+  for(const id of ['project','batchEditor','batchReportBody','scenarioEditor','scenarioReportBody','scenarioTabs','upload','sample','edit','md','parse','leaveBatch','batchExample'])$(id).disabled=state;
   if(!state)$('parse').disabled=!$('md').value.trim();
 }
 function forgetReport(){
@@ -531,6 +611,7 @@ function forgetReport(){
   $('batchAuth').checked=false;
 }
 function leaveBatch(){
+  discardStates();
   batchDocs=[];batchRows=[];batchData=undefined;batchDone=false;
   forgetReport();
   $('batchPlan').hidden=$('leaveBatch').hidden=true;
@@ -545,8 +626,8 @@ async function loadFiles(files){
   if(!files.length||busy||!config||!$('plan').hidden||$('projectDrawer').open)return;
   if(!$('editor').hidden&&$('md').value.trim()&&!confirm('将替换当前编辑区内容，继续吗？'))return;
   const at=++revision;
-  batchLock(true);warn();forgetReport();
-  if(batchData)$('batchPlan').hidden=false;
+  batchLock(true);warn();forgetReport();forgetStateReport();
+  if(batchData)activateTab(stateTab);
   try{
     if(files.length>50||files.reduce((n,f)=>n+f.size,0)>524288)throw Error('一次最多 50 份文档，UTF-8 合计不超过 512 KiB。');
     const docs=await Promise.all(files.map(async f=>{
@@ -555,7 +636,7 @@ async function loadFiles(files){
       catch{throw Error('文档不是有效的 UTF-8 文本。')}
     }));
     if(at!==revision)return;
-    if(batchDone&&JSON.stringify(docs)===JSON.stringify(batchDocs)){
+    if((stateTab?scenarioDone:batchDone)&&sameForm(docs,batchDocs)){
       $('filename').textContent=docs.length+' 份 · 已复用同项目相同文档的方案，请重新授权';
       refreshBatch();return;
     }
@@ -565,18 +646,18 @@ async function loadFiles(files){
       if(!one.markdown.trim())throw Error('文档内容为空。');
       batchLock(false);await parse();return;
     }
-    const result=await (await post('parse',{documents:docs})).json();
+    const [result,states]=await Promise.all(['parse','scenarios/parse'].map(async path=>(await post(path,{documents:docs})).json()));
     if(at!==revision)return;
     if(!target?.id)clearLogin();
-    batchData=result;batchDocs=docs;
+    batchData=result;batchDocs=docs;statePlan=states;stateTab=!!states.scenarios?.length;
     $('filename').textContent=docs.length+' 份 · '+result.specs.length+' 个接口';
     $('md').value='';$('editor').hidden=$('sample').hidden=$('batchExample').hidden=true;
     $('leaveBatch').hidden=false;
-    buildBatch();
+    buildBatch();buildStates(!!target?.id);
   }catch(e){
     if(at===revision){leaveBatch();warn(e.message||'文档读取或解析失败，请检查文件。')}
   }finally{
-    if(at===revision){batchLock(false);if(batchData)refreshBatch()}
+    if(at===revision){batchLock(false);if(batchData){refreshBatch();refreshStates()}}
   }
 }
 $('file').onchange=e=>{const files=[...e.target.files];e.target.value='';loadFiles(files)};
@@ -864,7 +945,454 @@ $('batchDownload').onclick=()=>{
   link.download='spec-report-'+report.startedAt.slice(0,19).replaceAll(':','-')+'.json';
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);
 };
+// 状态方案：所有动态文案使用 textContent；不把凭据、身份和计划持久化。
+let statePlan, stateRows=[], people=[], nextIdentity=0, scenarioReportData, scenarioDone=false, stateTab=false;
+const stateQueries=new Map();
+const anonymous=s=>s.authMode==='none';
+function successFor(s){
+  const matches=statePlan.scenarios.filter(x=>x.specId===s.specId&&x.role==='success');
+  return matches.length===1?matches[0]:null;
+}
+const stateTitle=(s,confirmed)=>s.origin==='example'&&confirmed?'已确认的成功示例':s.name;
+const originText=s=>(s.origin==='example'?'响应示例':'文档明示')+' · '+s.source+' 第 '+s.line+' 行';
+const expectedText=s=>s.field.path+' = '+JSON.stringify(s.field.expected);
+const stateSelected=()=>stateRows.filter(r=>r.choose.checked);
+const sameForm=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const identityMode=()=>$('scenarioMode').value;
+const loginHint=()=>identityMode()==='bearer'?'短期令牌（不含 Bearer）':'完整登录头值';
+function forgetStateReport(){
+  scenarioReportData=undefined;$('scenarioDownload').disabled=true;
+  $('scenarioAuth').checked=false;$('scenarioReport').hidden=true;
+  for(const id of ['scenarioWhen','scenarioProgress','scenarioMetrics','scenarioResults','scenarioManualReport'])$(id).replaceChildren();
+}
+function clearPeople(){
+  for(const p of people){p.credential.value=p.alias.value=''}
+  people=[];nextIdentity=0;$('identities').replaceChildren();
+}
+function discardStates(){
+  clearPeople();forgetStateReport();
+  statePlan=undefined;stateRows=[];stateQueries.clear();scenarioDone=false;stateTab=false;
+  $('scenarioPlan').hidden=$('scenarioTabs').hidden=$('stateHint').hidden=true;
+  for(const id of ['scenarioCards','scenarioQueries','scenarioManual','scenarioIssues','scenarioSummary','scenarioScope'])$(id).replaceChildren();
+  $('scenarioStatus').value=$('scenarioHeader').value='';
+}
+function activateTab(states){
+  stateTab=!!states&&!$('scenarioTabs').hidden;
+  $('stateTab').toggleAttribute('aria-current',stateTab);
+  $('fieldTab').toggleAttribute('aria-current',!stateTab);
+  $('scenarioPlan').hidden=!stateTab;$('batchPlan').hidden=stateTab;
+  $('scenarioReport').hidden=$('batchReport').hidden=true;
+  $('batchAuth').checked=$('scenarioAuth').checked=false;
+  if(stateTab)refreshStates();else refreshBatch();
+}
+$('stateTab').onclick=()=>activateTab(true);
+$('fieldTab').onclick=()=>activateTab(false);
+$('scenarioBack').onclick=()=>{activateTab(true);$('scenarioPlan').scrollIntoView()};
+$('scenarioProject').onclick=openProject;
+$('scenarioTarget').onchange=()=>{
+  $('batchTarget').value=$('scenarioTarget').value;
+  $('batchTarget').onchange();
+};
+function manualList(node){
+  const manual=statePlan.manual||[];node.hidden=!manual.length;node.replaceChildren();
+  if(!manual.length)return;
+  node.append(el('b','需人工核对 · '+manual.length+' 项，不计入自动通过'));
+  for(const m of manual)node.append(el('p',m.source+' 第 '+m.line+' 行：'+m.message));
+}
+function createStateRow(s,index){
+  const card=el('article'),top=el('div','','row between'),label=el('label','','check');
+  const choose=el('input'),status=el('span','','tag');
+  choose.type='checkbox';choose.checked=true;choose.dataset.scenario=s.id;
+  const title=el('span');
+  label.append(choose,title);
+  top.append(label,status);
+  const source=el('p',originText(s)+' · '+s.method+' '+s.path,'muted smallgap'),choice=el('div','','pair smallgap');
+  const note=el('span','','muted'),pair=el('select');
+  pair.setAttribute('aria-label','检查点 '+(index+1)+' 的身份');pair.dataset.pair=s.id;
+  pair.hidden=anonymous(s);choice.append(note,pair);
+  const expectation=el('p','','smallgap');expectation.append(el('code',expectedText(s)));
+  card.append(top,source,expectation,el('p',s.precondition,'muted'),choice);
+  $('scenarioCards').append(card);
+  return {s,index,choose,pair,note,status,title};
+}
+function buildStates(keepIdentities=false){
+  forgetStateReport();scenarioDone=false;stateRows=[];stateQueries.clear();
+  const candidates=statePlan?.scenarios||[],available=!!(candidates.length||statePlan?.issues?.length);
+  $('scenarioTabs').hidden=!available;
+  $('scenarioCards').replaceChildren();$('scenarioQueries').replaceChildren();
+  $('scenarioStatus').value=$('anonymousStatus').value='';
+  $('confirmAnonymous').dataset.scope=$('confirmExample').dataset.scope='';
+  for(const id of ['confirmAnonymous','confirmExample','scenarioReadyOnly'])$(id).checked=false;
+  $('stateHint').hidden=available||!statePlan?.manual?.length;
+  if(!available){
+    if(statePlan?.manual?.length)manualList($('stateHint'));
+    clearPeople();activateTab(false);return;
+  }
+  const issues=statePlan.issues||[];
+  $('scenarioIssues').hidden=!issues.length;
+  $('scenarioIssues').textContent=issues.map(i=>i.source+' 第 '+i.line+' 行：'+i.message).join('\n');
+  manualList($('scenarioManual'));
+  $('scenarioMode').value=target?.auth||'none';$('scenarioMode').disabled=!!target?.id;
+  $('scenarioHeader').value=target?.header||'';$('scenarioHeader').readOnly=!!target?.id;
+  $('scenarioDestination').className=target&&privateHttp(target.baseUrl)?'notice warning':'notice hint';
+  $('scenarioDestination').textContent=target?labelFor(target)+(privateHttp(target.baseUrl)?'\n'+privateHttpRisk:''):'选择已授权项目。文档中的地址不会自动填入。';
+  for(const spec of statePlan.specs){
+    if(!candidates.some(s=>s.specId===spec.id))continue;
+    const group=el('div','','fields');
+    group.append(el('small',spec.id+' · '+spec.method+' '+spec.path+' · '+spec.fields.length+' 个响应字段 · 公共查询参数'));
+    const query=spec.query.map((key,i)=>{
+      const input=batchInput(group,key,'请输入实际测试值');
+      input.dataset.scenarioQuery=spec.id+'-'+i;return input;
+    });
+    stateQueries.set(spec.id,{group,query});$('scenarioQueries').append(group);
+  }
+  stateRows=candidates.map(createStateRow);
+  const previous=keepIdentities?people.map(p=>[p.alias.value,p.credential.value]):[];
+  clearPeople();
+  if(target&&candidates.some(s=>!anonymous(s))){
+    if(previous.length){for(const [alias,credential] of previous)addIdentity(alias,credential)}
+    else addIdentity('A',$('batchToken').value);
+  }
+  activateTab(stateTab);
+}
+function addIdentity(name='',token=''){
+  const id='session-'+(++nextIdentity);
+  const card=el('article','','fields'),top=el('div','','row between');
+  const remove=el('button','移除','link');top.append(el('b','测试身份 '+nextIdentity),remove);
+  card.append(top);
+  const alias=batchInput(card,'身份别名','例如 A');
+  alias.dataset.alias=id;alias.maxLength=40;
+  alias.value=name||(nextIdentity<=26?String.fromCharCode(64+nextIdentity):'身份 '+nextIdentity);
+  const credential=batchInput(card,'临时凭据',loginHint(),'password');
+  credential.dataset.credential=id;credential.value=token;
+  const group=el('div','','tags'),tags=[];
+  const seen=new Set();
+  for(const {s} of stateRows)for(const tag of s.requiredTags){
+    if(seen.has(tag))continue;
+    seen.add(tag);
+    const label=el('label','','check'),input=el('input');input.type='checkbox';input.dataset.tag=tag;
+    const key=s.specId+':'+s.field.path;
+    label.append(input,el('span',s.name+' · '+tag));label.title=s.precondition;
+    tags.push({tag,input,key});group.append(label);
+    input.onchange=()=>{
+      if(input.checked)for(const other of tags)if(other.key===key&&other.input!==input)other.input.checked=false;
+    };
+  }
+  if(tags.length)card.append(el('small','已知前置数据 · 仅勾选已核实的状态'),group);
+  const item={id,alias,credential,tags};
+  remove.onclick=()=>{
+    if(credential.value&& !confirm('移除此身份及临时凭据？'))return;
+    credential.value=alias.value='';people=people.filter(x=>x!==item);card.remove();
+    for(const r of stateRows)if(r.pair.value===id)r.pair.value='';
+    stateEdited();
+  };
+  people.push(item);$('identities').append(card);
+}
+$('addIdentity').onclick=()=>{if(!target||people.length>=50)return;addIdentity();stateEdited();people.at(-1).alias.focus()};
+$('scenarioMode').onchange=$('scenarioHeader').oninput=()=>{
+  clearPeople();$('batchToken').value='';
+  if(target)addIdentity();
+};
+function sessionIdentities(){
+  return people.map(p=>{
+    const alias=p.alias.value.trim(),credential=p.credential.value;
+    const tags=p.tags.filter(t=>t.input.checked).map(t=>t.tag);
+    const valid=!!alias&&alias.length<=40&&/^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/.test(credential)&&credential.length<=8192;
+    return {valid,identity:{id:p.id,alias,tags,credential,anonymous:false}};
+  });
+}
+function syncPairs(row,list){
+  if(anonymous(row.s))return;
+  const options=[['','自动配对'],...list.map(p=>[p.identity.id,p.identity.alias||'未命名身份'])];
+  const old=row.pair;
+  if(old.options.length===options.length&&options.every(([id,n],i)=>old.options[i].value===id&&old.options[i].text===n))return;
+  const previous=old.value;
+  old.replaceChildren(...options.map(([id,n])=>new Option(n,id)));
+  old.value=options.some(([id])=>id===previous)?previous:'';
+}
+function pairState(row,list){
+  const {s}=row;
+  if(!row.choose.checked)return {reason:'未选择'};
+  const fail=reason=>({reason});
+  if(statePlan.issues.length||!statePlan.planId)return fail('文档或计划不完整');
+  if(!target)return fail('请选择测试环境');
+  const http=(anonymous(s)?$('anonymousStatus').value.trim():'')||$('scenarioStatus').value.trim();
+  if(!/^[1-5]\d\d$/.test(http))return fail('待填写 HTTP 预期');
+  if(!http.startsWith('2')&&!(anonymous(s)&&['401','403'].includes(http)))
+    return fail(anonymous(s)?'未登录 HTTP 只允许 2xx、401 或 403':'登录 HTTP 预期须为 2xx');
+  if(anonymous(s)&&s.query.some(k=>/token|cookie|authorization|credential|password|session|api[_-]?key/i.test(k)))
+    return fail('匿名请求不能通过查询参数传递凭据');
+  const query=stateQueries.get(s.specId).query.map(input=>input.value);
+  if(query.some(v=>!v.trim()))return fail('缺公共查询参数');
+  try{
+    const qs=query.map((q,i)=>s.query[i]+'='+encodeURIComponent(q)).join('&');
+    if(s.path.length+1+qs.length>8192)return fail('路径和参数编码后超过 8192 个字符');
+  }catch{return fail('查询参数编码无效')}
+  let identity;
+  if(!anonymous(s)){
+    const success=successFor(s);
+    if(!success)return fail('缺少明确的成功条件，不能验证登录状态');
+    if(success.origin==='example'&&!$('confirmExample').checked)return fail('请先确认所有登录身份的成功示例');
+  }
+  if(anonymous(s)){
+    if(!$('confirmAnonymous').checked)return fail('待确认不携带凭据');
+    identity={id:'anonymous',alias:'匿名',tags:[],anonymous:true};
+  }else{
+    if(identityMode()==='none')return fail('需要登录方式，请选择有登录配置的项目');
+    if(identityMode()==='header'&&!$('scenarioHeader').value.trim())return fail('缺登录头名称');
+    const matches=list.filter(p=>p.valid&&(!row.pair.value||p.identity.id===row.pair.value)&&
+      s.requiredTags.every(t=>p.identity.tags.includes(t)));
+    if(!matches.length)return fail(s.requiredTags.length?'缺有效身份或已核实标签：'+s.requiredTags.join('、'):'缺有效登录身份');
+    identity=matches[0].identity;
+    if(identity.alias==='匿名'||list.some(p=>p.identity.id!==identity.id&&
+      (p.identity.alias===identity.alias||p.identity.credential===identity.credential)))return fail('身份别名或凭据重复，请先核对');
+  }
+  if(s.origin==='example'&&!$('confirmExample').checked)return fail('示例不等于规则，待确认');
+  const option={id:s.id,identityId:identity.id,status:Number(http),confirmed:true,query};
+  if(s.origin==='example')option.exampleConfirmed=true;
+  return {identity,option};
+}
+function stateAssignments(){
+  const list=sessionIdentities();
+  return stateRows.map(row=>{
+    syncPairs(row,list);
+    return {row,...pairState(row,list)};
+  });
+}
+function stateEdited(){
+  scenarioDone=false;forgetStateReport();$('scenarioReadyOnly').checked=false;warn();refreshStates();
+}
+$('scenarioAll').onchange=()=>{for(const row of stateRows)row.choose.checked=$('scenarioAll').checked};
+$('scenarioEditor').oninput=e=>{if(e.target.matches('input:not([type=checkbox])'))stateEdited()};
+$('scenarioEditor').onchange=e=>{
+  if(e.target===$('scenarioAuth'))refreshStates();
+  else if(e.target===$('scenarioReadyOnly')){$('scenarioAuth').checked=false;refreshStates()}
+  else if(e.target.matches('select,input[type=checkbox]'))stateEdited();
+};
+function refreshStates(){
+  if(!statePlan||!stateTab)return;
+  const chosen=stateSelected();
+  const scope=(input,ids)=>{
+    const next=ids.join(',');
+    if(input.dataset.scope!==next)input.checked=false;
+    input.dataset.scope=next;
+  };
+  scope($('confirmAnonymous'),chosen.filter(r=>anonymous(r.s)).map(r=>r.s.id));
+  scope($('confirmExample'),[...new Set(chosen.filter(r=>!anonymous(r.s)).map(r=>r.s.specId))]);
+  const all=stateAssignments(),ready=all.filter(a=>a.option);
+  const n=chosen.length,total=all.length,count=ready.length,partial=count<total;
+  $('scenarioAll').checked=!!n&&n===total;
+  $('scenarioAll').indeterminate=!!n&&n<total;
+  $('scenarioAll').disabled=!total;
+  $('people').hidden=!chosen.some(r=>!anonymous(r.s));
+  $('addIdentity').disabled=!target||people.length>=50;
+  $('scenarioHeader').parentElement.hidden=identityMode()!=='header';
+  $('identityHint').textContent=!target?'先选择测试环境，再添加身份。':identityMode()==='none'?'请选择支持登录的测试项目或登录方式。':
+    '凭据要求：'+loginHint()+'。仅单行可打印 ASCII，首尾无空格。';
+  for(const [id,{group}] of stateQueries)group.hidden=!chosen.some(r=>r.s.specId===id);
+  const nExample=all.filter(a=>a.row.s.origin==='example').length;
+  $('scenarioCount').textContent=total+' 个候选 · 文档明示 '+(total-nExample)+' · 响应示例 '+nExample+' · 已选 '+n;
+  $('anonymousStatus').parentElement.hidden=$('confirmAnonymous').parentElement.hidden=!chosen.some(r=>anonymous(r.s));
+  const examples=stateRows.filter(r=>r.s.role==='success'&&r.s.origin==='example'&&
+    chosen.some(c=>c.s.specId===r.s.specId&&!anonymous(c.s)));
+  $('confirmExample').parentElement.hidden=!examples.length;
+  $('exampleScope').textContent='我已核对成功示例（'+examples.map(r=>'#'+(r.index+1)+' '+expectedText(r.s)).join('；')+
+    '），确认作为对应接口所有登录身份的成功前提，未满足时不判业务通过。';
+  for(const {row,identity,reason} of all){
+    row.title.textContent='#'+(row.index+1)+' '+stateTitle(row.s,$('confirmExample').checked);
+    row.status.className='tag'+(reason?' warning':'');
+    row.status.textContent=!row.choose.checked?'未选择':reason?'待补充':'已配对';
+    row.note.textContent=reason||(identity.anonymous?'匿名 · 不携带凭据':'身份：'+identity.alias);
+    row.pair.disabled=!row.choose.checked;
+  }
+  $('scenarioSummary').textContent='就绪 '+count+' / '+total+' · 待补 '+(n-count)+' · 未选 '+(total-n)+
+    (partial?'。默认不执行缺项批次。':'。同条件检查可共享请求。');
+  $('scenarioReadyOnly').parentElement.hidden=!partial;
+  $('scenarioReadyOnly').disabled=!count;
+  const canRun=!!count&&(!partial||$('scenarioReadyOnly').checked);
+  $('scenarioAuth').disabled=!canRun;
+  $('scenarioScope').textContent='我已核实前置数据、身份及业务预期，授权对 '+(target?target.baseUrl:'所选环境')+' 发起测试'+
+    (count?'（'+ready.map(a=>'#'+(a.row.index+1)).join('、')+'）':'')+'。';
+  $('scenarioRun').disabled=busy||!canRun||!$('scenarioAuth').checked;
+  $('scenarioRun').textContent=partial?'仅测就绪 '+count+' 项 · 另 '+(total-count)+' 项未测':'执行 '+count+' 个状态检查点';
+}
+function stateRequest(active){
+  const identities=[...new Map(active.map(a=>[a.identity.id,a.identity])).values()];
+  const scenarios=active.map(a=>{
+    const opt={...a.option};
+    if(a.row.s.role==='enum'){
+      const pre=successFor(a.row.s);
+      if(pre){opt.prerequisiteId=pre.id;opt.prerequisiteConfirmed=true}
+    }
+    return opt;
+  });
+  const body={documents:batchDocs,planId:statePlan.planId,baseUrl:target.baseUrl,authorized:true,identities,scenarios};
+  if(target.id)body.projectId=target.id;
+  if(scenarios.length<stateRows.length)body.readyOnly=true;
+  if(identities.some(x=>!x.anonymous)){
+    body.auth=identityMode();
+    if(body.auth==='header')body.header=$('scenarioHeader').value.trim();
+  }
+  return body;
+}
+function evidenceButton(result,index){
+  const button=el('button','下载结果证据图 · SVG','smallgap');
+  button.onclick=()=>{
+    const link=el('a');
+    link.href=URL.createObjectURL(new Blob([result.evidenceSvg],{type:'image/svg+xml;charset=utf-8'}));
+    link.download='scenario-'+(index+1)+'-'+result.status+'.svg';link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+  };
+  return button;
+}
+function stateOutcome(result){
+  if(!result)return '未测';
+  if(result.prerequisiteFailed)return '前置未满足';
+  if(result.status==='passed')return '业务检查通过';
+  return labels[result.status]||'执行异常';
+}
+function stateRetryButton(id,label){
+  const retry=el('button',label,'smallgap');retry.dataset.retry=id;
+  retry.onclick=()=>executeStates(id);return retry;
+}
+function showStateReport(report){
+  const {summary,rows}=report;
+  const tested=[...rows.values()].filter(r=>r.checks?.some(x=>x.kind==='business')).length;
+  const faults=[...rows.values()].filter(r=>r.status!=='passed'||r.prerequisiteFailed).length;
+  $('scenarioProgress').textContent='已测业务检查点 '+tested+'/'+stateRows.length+' · 合并后发出 '+summary.requests+' 个请求 · 本批未执行 '+summary.untested+' 项。';
+  if(report.previous){
+    $('scenarioProgress').textContent+=' 同一方案累计已测 '+report.cumulative.tested+'/'+stateRows.length+
+      '，按每项最近结果通过 '+report.cumulative.passed+' 项。上批结果不计入本批。';
+  }
+  const counts=[['候选',stateRows.length,'neutral'],['业务通过',summary.passed,'passed'],['失败 / 受阻',faults,'failed'],['业务未测',stateRows.length-tested,'warning']];
+  for(const [name,count,cls] of counts){
+    const tile=el('div',name,cls);tile.append(el('b',String(count)));$('scenarioMetrics').append(tile);
+  }
+  for(const {s,index} of stateRows){
+    const r=rows.get(s.id),card=el('article'),top=el('div','','row');
+    top.append(el('span',stateOutcome(r),'tag '+(!r?'warning':r.prerequisiteFailed?'blocked':r.status)),el('b','#'+(index+1)+' '+stateTitle(s,!!r)));
+    card.append(top,el('p',originText(s),'muted smallgap'),el('p','业务预期：'+expectedText(s)));
+    if(!r){
+      card.append(el('p',report.untested.get(s.id),'muted'));
+      const old=report.history.get(s.id);
+      if(old){
+        card.append(el('p','上批记录 · '+old.outcome+' · '+new Date(old.at).toLocaleString('zh-CN')+'（本批未重测）','notice hint smallgap'));
+        if(!old.passed)card.append(stateRetryButton(s.id,'仅复测这项历史未通过记录'));
+      }
+    }
+    else{
+      const business=r.checks?.find(x=>x.kind==='business');
+      const selected=report.sent.get(s.id);
+      const who=selected.identityId==='anonymous'?'匿名（无登录凭据）':people.find(p=>p.id===selected.identityId)?.alias.value;
+      card.append(el('p','测试身份：'+who+'（仅本页显示）','muted'));
+      card.append(el('p','HTTP：预期 '+selected.status+'，实际 '+(r.httpStatus??'未收到')+' · 请求 #'+r.requestIndex,'muted'));
+      card.append(el('p','业务实际：'+(business?JSON.stringify(business.actual):'未检查')+' · '+r.message,
+        r.status==='passed'&&!r.prerequisiteFailed?'':'current'));
+      for(const c of r.checks||[])if(c.kind==='prerequisite'&&!c.passed)card.append(el('p','前置未满足：'+c.label,'muted'));
+      if(report.previous)card.append(el('p','上次结果：'+report.previous+'。本批仅重新检查此项。','notice hint smallgap'));
+      const actions=el('div','','row');
+      if(r.evidenceSvg)actions.append(evidenceButton(r,index));
+      if(['failed','error','blocked'].includes(r.status)){
+        actions.append(stateRetryButton(s.id,'仅复测此检查点'));
+      }
+      card.append(actions);
+    }
+    $('scenarioResults').append(card);
+  }
+  manualList($('scenarioManualReport'));
+}
+async function executeStates(retryId){
+  if(busy||!stateTab||!statePlan?.planId||!target||statePlan.issues.length)return;
+  const candidates=stateAssignments(),ready=candidates.filter(a=>a.option);
+  const prior=scenarioReportData;
+  let body=stateRequest(ready),previous;
+  if(retryId){
+    const old=prior?.rows.get(retryId)||prior?.history.get(retryId),active=ready.find(a=>a.row.s.id===retryId);
+    const current=body.scenarios.find(opt=>opt.id===retryId);
+    if(!old||!active||!['failed','error','blocked'].includes(old.status)||prior.environment!==envKey(target)||
+      !sameForm(current,prior.sent.get(retryId)||old.option))return warn('方案已变动，请返回方案重新核对并授权。');
+    if(!confirm((privateHttp(target.baseUrl)?privateHttpRisk+'\n':'')+
+      '确认授权在 '+labelFor(target)+' 仅复测 #'+(active.row.index+1)+' · '+expectedText(active.row.s)+
+      '？\n'+(active.identity.anonymous?'匿名，不发送登录凭据。':'使用身份 '+active.identity.alias+' 的本次临时凭据。')+
+      '其他检查点不会执行，新报告将替换当前报告。'))return;
+    previous=old.outcome||stateOutcome(old);
+    body=stateRequest([active]);body.scenarios=[current];
+  }else if(!ready.length||!$('scenarioAuth').checked||$('scenarioRun').disabled||
+    (ready.length<stateRows.length&&!$('scenarioReadyOnly').checked))return;
+  const report={environment:envKey(target),previous,rows:new Map(),startedAt:new Date().toISOString(),
+    sent:new Map(body.scenarios.map(o=>[o.id,o])),untested:new Map()};
+  report.history=new Map(retryId?prior.history:[]);
+  if(retryId)for(const [id,r] of prior.rows)report.history.set(id,{
+    at:prior.startedAt,status:r.status,option:prior.sent.get(id),outcome:stateOutcome(r),passed:r.status==='passed',
+    businessChecked:!!r.checks?.some(c=>c.kind==='business'),
+    everTested:!!r.checks?.some(c=>c.kind==='business')||!!report.history.get(id)?.everTested
+  });
+  for(const a of candidates)if(!report.sent.has(a.row.s.id))report.untested.set(a.row.s.id,
+    retryId?'本批只复测另一个检查点，原结果不计入。':a.reason);
+  forgetStateReport();batchLock(true);warn();
+  $('scenarioPlan').hidden=true;$('scenarioReport').hidden=false;
+  $('scenarioWhen').textContent=labelFor(target)+' · '+new Date(report.startedAt).toLocaleString('zh-CN');
+  $('scenarioProgress').textContent='正在准备 '+report.sent.size+' 个检查点…';
+  $('scenarioReport').scrollIntoView();
+  try{
+    const res=await post('scenarios/run',body);
+    const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer='';
+    for(;;){
+      const {done,value}=await reader.read();if(done)break;
+      buffer+=value;
+      const lines=buffer.split('\n');buffer=lines.pop();
+      for(const line of lines){
+        const {type,data}=JSON.parse(line);
+        if(type==='error')throw Error(data);
+        if(type==='result'){
+          const id=data.scenarioId;
+          if(!report.sent.has(id)||report.rows.has(id)||report.summary)throw Error('检查点结果与本次授权不一致。');
+          if(data.status==='passed'&&(data.prerequisiteFailed||!data.checks?.some(c=>c.kind==='business'&&c.passed)||
+            data.checks.some(c=>!c.passed)))throw Error('检查点缺少有效的业务判定。');
+          report.rows.set(id,data);
+          $('scenarioProgress').textContent='已返回 '+report.rows.size+' / '+report.sent.size+' 个检查点';
+        }
+        if(type==='summary')report.summary=data;
+      }
+    }
+    const summary=report.summary;
+    if(buffer||!summary||summary.total!==report.sent.size||summary.total!==report.rows.size||
+       summary.documented!==stateRows.length||summary.untested!==report.untested.size)
+      throw Error('报告不完整。');
+    const latest=new Map(report.history);
+    for(const [id,r] of report.rows)latest.set(id,{passed:r.status==='passed',
+      everTested:!!r.checks?.some(c=>c.kind==='business')||!!report.history.get(id)?.everTested});
+    report.cumulative={tested:[...latest.values()].filter(x=>x.everTested).length,passed:[...latest.values()].filter(x=>x.passed).length};
+    showStateReport(report);scenarioReportData=report;scenarioDone=true;
+    $('scenarioDownload').disabled=false;
+  }catch(e){
+    forgetStateReport();$('scenarioPlan').hidden=false;
+    warn((e.message||'连接中断。')+' 本批未完成，重试前请核对已发送的请求。');
+  }finally{batchLock(false);refreshStates()}
+}
+$('scenarioRun').onclick=()=>executeStates();
+$('scenarioDownload').onclick=()=>{
+  const report=scenarioReportData;
+  if(!report||busy)return;
+  // 仅导出计数、顺序和检查结论，不导出身份、文档、接口路径、查询、响应和凭据。
+  const rows=stateRows.map(({index,s})=>{
+    const r=report.rows.get(s.id);
+    return {number:index+1,state:stateOutcome(r),request:r?.requestIndex,httpStatus:r?.httpStatus,
+      businessChecked:!!r?.checks?.some(x=>x.kind==='business')};
+  });
+  const {requests,documented,total,passed,failed,blocked,error,untested}=report.summary;
+  const previous=stateRows.flatMap(({s,index})=>{
+    const old=report.history.get(s.id);
+    return old?[{number:index+1,batch:old.at,state:old.outcome,businessChecked:old.businessChecked}]:[];
+  });
+  const content={startedAt:report.startedAt,requests,documented,total,passed,failed,blocked,error,untested,rows,previous,cumulative:report.cumulative};
+  const link=el('a');link.href=URL.createObjectURL(new Blob([pretty(content)],{type:'application/json'}));
+  link.download='state-report-'+report.startedAt.slice(0,19).replaceAll(':','-')+'.json';
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+};
 window.addEventListener('pagehide',()=>{
+  discardStates();
   clearLogin();$('variables').value='';
   for(const r of runtime)r.input.value='';
   for(const row of batchRows)for(const q of row.query)q.value='';

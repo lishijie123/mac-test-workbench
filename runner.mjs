@@ -190,16 +190,32 @@ function redactor(values) {
   };
 }
 
+// 状态枚举按精确整数核对。JSON.parse 会把非整数 0.999999999999999999 舍入 1、
+// 把极小数舍入 0。检查合法 JSON 的原始数字词元；字符串文本与准确的 1.0、1e0 不受影响。
+function checkStateIntegers(text) {
+  for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g)) {
+    if (token[0]==='"' || !/[.eE]/.test(token) || !Number.isInteger(Number(token))) continue;
+    const [base,exponent='0']=token.split(/[eE]/);
+    const [whole,fraction='']=base.replace(/^-/,'').split('.');
+    const digits=whole+fraction, places=fraction.length-Number(exponent);
+    if (places>0 && /[1-9]/.test(digits.slice(-places)))
+      throw new UnsafeJson('响应数字被舍入成整数，无法准确验证状态。');
+  }
+}
+
 // A report is shareable without including raw response text or a copy of the
 // request. Show JSON shape and booleans/numbers, not arbitrary string contents.
-function evaluate(plan, response, vars) {
+function evaluate(plan, response, vars, exactStates) {
   if (response.status) return response;
   const { text, httpStatus } = response;
   let data;
   const checks = [{ label: 'HTTP 状态码', passed: httpStatus === plan.status, expected: plan.status, actual: httpStatus }];
   // 仅明确标记为纯文本、且没有 JSON 断言或提取时，原文无需按 JSON 数字解读。
   const textOnly = response.plain && !plan.assertions.length && !plan.fieldRules.length && !plan.extract.length;
-  try { if (!textOnly) data = parseSafeJson(text); } catch (err) {
+  try {
+    if (!textOnly) data = parseSafeJson(text);
+    if (exactStates && !textOnly) checkStateIntegers(text);
+  } catch (err) {
     // 非 JSON 文本仍可做文本检查；歧义 JSON 不参与断言或变量提取。
     if (err instanceof UnsafeJson) {
       checks.push({label:'响应 JSON 有效性', passed:false});
@@ -298,7 +314,7 @@ export function preflightSpecBatch(cases, baseUrl, variables) {
   }
 }
 
-export async function runCases({ cases, baseUrl, variables = {}, allowWrite = false, timeoutMs = 5000, signal, specBatch = false }, onEvent = () => {}) {
+export async function runCases({ cases, baseUrl, variables = {}, allowWrite = false, timeoutMs = 5000, signal, specBatch = false, exactStates = false }, onEvent = () => {}) {
   requireSafe(Array.isArray(cases) && cases.length <= MAX_CASES, '每次最多运行 50 条用例。');
   const vars = new Map();
   let origin, invalid;
@@ -334,7 +350,7 @@ export async function runCases({ cases, baseUrl, variables = {}, allowWrite = fa
         requireSafe(!signal?.aborted, '已停止。');
         start = performance.now();
         next = start + 150;
-        outcome = evaluate(plan, await send(plan, timeoutMs, signal), vars);
+        outcome = evaluate(plan, await send(plan, timeoutMs, signal), vars, exactStates);
       } catch (err) { outcome = problem(err); }
     }
     // Do not fall back to a previous token after a failed login/extraction.

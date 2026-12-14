@@ -135,6 +135,8 @@ function validate(raw, index) {
   return result;
 }
 
+export {validate as validateCase};
+
 const endpoint = /^(GET|HEAD|PUT|POST|DELETE|PATCH|OPTIONS|TRACE|CONNECT)\s+(\S+)$/i;
 // 普通标题里也会出现“验证码”“状态校验”“双断言”和冒号。
 // 只拦截明确的字段、比较条件或断言指令，不套用规格说明的宽泛关键词。

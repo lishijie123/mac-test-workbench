@@ -8,6 +8,7 @@ import { parseMarkdown, parseSafeJson } from './parser.mjs';
 import { runCases, preflightSpecBatch } from './runner.mjs';
 import { parseSpecBatch } from './spec-batch.mjs';
 import { projectStore, checkDestination, InputError, requireInput } from './project-config.mjs';
+import { prepareScenarios, previewScenarios, runScenarios } from './scenario-server.mjs';
 import { startFixture } from './fixture.mjs';
 
 const MAX_DOC = 512 * 1024;
@@ -120,6 +121,7 @@ export function renderEvidence(result, number, completedAt, demo = false) {
   shown.forEach(({c,n},i) => {
     const y=431 + 56*i;
     const kind = c.label==='HTTP 状态码' ? 'HTTP 状态码     预期 '+http(c.expected)+'，实际 '+http(c.actual)
+      : c.kind==='prerequisite' ? '登录前置'
       : c.label==='响应 JSON 有效性' ? '响应 JSON 有效性'
       : c.label?.startsWith('JSON · ') ? 'JSON 字段匹配'
       : c.label?.startsWith('提取变量 · ') ? '提取变量'
@@ -182,7 +184,7 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
         catch (e) { if (!(e instanceof InputError)) throw e; config.projectError=e.message; }
         return json(200, config);
       }
-      if (req.method !== 'POST' || !['/api/parse','/api/run','/api/projects','/api/projects/delete'].includes(req.url)) return json(404, {error:'地址无效。'});
+      if (req.method !== 'POST' || !['/api/parse','/api/run','/api/projects','/api/projects/delete','/api/scenarios/parse','/api/scenarios/run'].includes(req.url)) return json(404, {error:'地址无效。'});
       if (req.headers.origin !== origin || req.headers['x-md-session'] !== secret ||
           req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return json(403, {error:'会话无效，请刷新页面。'});
       const data = await readInput(req);
@@ -192,17 +194,19 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
         const projects=req.url==='/api/projects' ? store.add(data,origin,fixture.baseUrl) : store.remove(data);
         return json(200,{projects});
       }
-      const plan = parseInput(data);
-      const batch = plan.format==='spec-batch';
-      requireInput(plan.cases.length <= MAX_CASES, '一次至多 50 条用例，请拆分文档。');
+      if (req.url==='/api/scenarios/parse') return json(200,previewScenarios(data,secret));
+      const scenarioRun=req.url==='/api/scenarios/run';
+      const plan = scenarioRun ? null : parseInput(data);
+      const batch = plan?.format==='spec-batch';
+      if (plan) requireInput(plan.cases.length <= MAX_CASES, '一次至多 50 条用例，请拆分文档。');
       if (req.url === '/api/parse') return json(200, plan);
       requireInput(data.authorized === true, '请先确认测试授权。');
-      if (plan.issues.length) {
+      if (plan?.issues.length) {
         const {line, message} = plan.issues[0];
         throw new InputError('文档第 ' + line + ' 行：' + message);
       }
       // 界面直传变量原文，避免浏览器先行解析时吞掉重复键；兼容旧版对象格式。
-      if (Object.hasOwn(data, 'variablesJson')) {
+      if (!scenarioRun && Object.hasOwn(data, 'variablesJson')) {
         requireInput(!Object.hasOwn(data, 'variables'), '不能同时提供 variables 和 variablesJson。');
         requireInput(typeof data.variablesJson === 'string', '运行变量必须为 JSON 文本。');
         try { data.variables = parseSafeJson(data.variablesJson.trim() || '{}'); }
@@ -215,22 +219,27 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
         requireInput(project && project.baseUrl===baseUrl, '项目不存在或目标已变更，请重新选择测试环境。');
         checkDestination(baseUrl,origin,fixture.baseUrl);
       } else requireInput([fixture.baseUrl, ...allowed].includes(baseUrl), '目标不在启动时指定的测试环境中。');
-      const selected=batch ? selectBatch(plan,data) : null;
-      const selection=batch ? plan.cases.map((_,i)=>i) : data.selection;
-      requireInput(Array.isArray(selection) && selection.length > 0 && selection.length <= MAX_CASES &&
-        selection.every((n,i) => Number.isInteger(n) && n >= 0 && n < plan.cases.length &&
-          (!i || n > selection[i-1])), '请选择有效用例，不能重复或乱序。');
       requireInput(Number.isInteger(timeoutMs) && timeoutMs >= 500 && timeoutMs <= 30000, '超时时间应为 500–30000 毫秒。');
-      requireInput(isObject(variables) && Object.values(variables).every(v=>v===null || typeof v!=='object') &&
-        Buffer.byteLength(JSON.stringify(variables)) <= (batch ? 1024*1024 : 32768),
-        batch ? '批量变量必须为 1 MiB 以内的简单 JSON 对象。' : '变量必须为 32 KB 以内的简单 JSON 对象。');
-      if (batch) {
-        validateSpecInputs(selected,variables,project,true);
-        try { preflightSpecBatch(plan.cases,baseUrl,variables); }
-        catch (e) { throw new InputError(e.message); }
-      } else if (plan.spec) {
-        const spec={...plan.spec, queryKeys:plan.spec.query.map((_,i)=>'specQuery'+i), credentialKey:'specCredential'};
-        validateSpecInputs([{spec,options:data.specOptions}],variables,project,false);
+      let selectedScenarios, selection, selected;
+      if (scenarioRun) {
+        selectedScenarios=prepareScenarios(data,secret,project);
+      } else {
+        selected=batch ? selectBatch(plan,data) : null;
+        selection=batch ? plan.cases.map((_,i)=>i) : data.selection;
+        requireInput(Array.isArray(selection) && selection.length > 0 && selection.length <= MAX_CASES &&
+          selection.every((n,i) => Number.isInteger(n) && n >= 0 && n < plan.cases.length &&
+            (!i || n > selection[i-1])), '请选择有效用例，不能重复或乱序。');
+        requireInput(isObject(variables) && Object.values(variables).every(v=>v===null || typeof v!=='object') &&
+          Buffer.byteLength(JSON.stringify(variables)) <= (batch ? 1024*1024 : 32768),
+          batch ? '批量变量必须为 1 MiB 以内的简单 JSON 对象。' : '变量必须为 32 KB 以内的简单 JSON 对象。');
+        if (batch) {
+          validateSpecInputs(selected,variables,project,true);
+          try { preflightSpecBatch(plan.cases,baseUrl,variables); }
+          catch (e) { throw new InputError(e.message); }
+        } else if (plan.spec) {
+          const spec={...plan.spec, queryKeys:plan.spec.query.map((_,i)=>'specQuery'+i), credentialKey:'specCredential'};
+          validateSpecInputs([{spec,options:data.specOptions}],variables,project,false);
+        }
       }
       if (closing || res.destroyed) return;
       if (active) return json(409, {error:'已有一批测试在执行，请稍后再试。'});
@@ -239,6 +248,16 @@ export async function startServer({ port = 4321, targets = [], projectDir } = {}
       try {
         res.writeHead(200, {'Content-Type':'application/x-ndjson; charset=utf-8'});
         res.flushHeaders();
+        if (scenarioRun) {
+          const summary=await runScenarios(selectedScenarios,{baseUrl,timeoutMs,signal:stopper.signal},(result,number)=>{
+            if (res.destroyed) throw new Error('client disconnected');
+            const completedAt=new Date().toISOString();
+            const evidenceSvg=renderEvidence(result,number,completedAt,baseUrl===fixture.baseUrl);
+            frame('result',{...result,completedAt,evidenceSvg});
+          });
+          frame('summary',summary);
+          return res.end();
+        }
         const cases = selection.map(i => plan.cases[i]);
         let current = 0;
         const {summary} = await runCases({signal:stopper.signal, cases, baseUrl, variables, allowWrite:allowWrite === true, timeoutMs, specBatch:batch},
